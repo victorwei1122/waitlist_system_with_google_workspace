@@ -1,663 +1,459 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
 
-/**
- * Loads `Code.gs` inside an isolated VM context with configurable Apps Script mocks.
- */
-function loadCodeGs(overrides = {}) {
-  const code = fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8');
+// ============================================================================
+// IN-MEMORY GOOGLE APPS SCRIPT MOCKS FOR END-TO-END HANDLER TESTS
+// ============================================================================
 
-  const propsStore = { ...(overrides.initialProps || {}) };
-  let lockCount = 0;
-  let flushCount = 0;
-  const triggerLog = [];
-  const deletedTriggers = [];
-
-  const mockForm = {
-    title: '',
-    description: '',
-    publishedUrl: 'https://docs.google.com/forms/d/e/test-form-id/viewform',
-    setTitle(t) {
-      this.title = t;
-    },
-    setDescription(d) {
-      this.description = d;
-    },
-    getPublishedUrl() {
-      return this.publishedUrl;
-    },
-  };
-
-  function createMockSheet(name, initialGrid = {}) {
-    const grid = { ...initialGrid };
-    const formulas = {};
-    const formats = {};
-
-    function parseA1(a1) {
-      const m = /^([A-Z]+)(\d+)$/i.exec(a1);
-      if (!m) return null;
-      const colStr = m[1].toUpperCase();
-      let col = 0;
-      for (let i = 0; i < colStr.length; i++) {
-        col = col * 26 + (colStr.charCodeAt(i) - 64);
-      }
-      return { row: Number(m[2]), col };
-    }
-
-    function key(r, c) {
-      return `${r}:${c}`;
-    }
-
-    function getCell(r, c) {
-      return grid[key(r, c)] !== undefined ? grid[key(r, c)] : '';
-    }
-
-    function setCell(r, c, val) {
-      grid[key(r, c)] = val;
-    }
-
-    function makeRange(r1, c1, numRows, numCols) {
-      return {
-        getRow: () => r1,
-        getLastRow: () => r1 + numRows - 1,
-        getColumn: () => c1,
-        getLastColumn: () => c1 + numCols - 1,
-        getSheet: () => sheetApi,
-        getValue: () => getCell(r1, c1),
-        getDisplayValue: () => {
-          const v = getCell(r1, c1);
-          return v === undefined || v === null ? '' : String(v);
-        },
-        setValue(val) {
-          setCell(r1, c1, val);
-          return this;
-        },
-        getValues() {
-          const out = [];
-          for (let r = 0; r < numRows; r++) {
-            const row = [];
-            for (let c = 0; c < numCols; c++) {
-              row.push(getCell(r1 + r, c1 + c));
-            }
-            out.push(row);
-          }
-          return out;
-        },
-        setValues(vals) {
-          for (let r = 0; r < vals.length; r++) {
-            for (let c = 0; c < vals[r].length; c++) {
-              setCell(r1 + r, c1 + c, vals[r][c]);
-            }
-          }
-          return this;
-        },
-        getFormulas() {
-          const out = [];
-          for (let r = 0; r < numRows; r++) {
-            const row = [];
-            for (let c = 0; c < numCols; c++) {
-              row.push(formulas[key(r1 + r, c1 + c)] || '');
-            }
-            out.push(row);
-          }
-          return out;
-        },
-        setFormulas(vals) {
-          for (let r = 0; r < vals.length; r++) {
-            for (let c = 0; c < vals[r].length; c++) {
-              formulas[key(r1 + r, c1 + c)] = vals[r][c];
-            }
-          }
-          return this;
-        },
-        clearContent() {
-          for (let r = 0; r < numRows; r++) {
-            for (let c = 0; c < numCols; c++) {
-              delete grid[key(r1 + r, c1 + c)];
-            }
-          }
-          return this;
-        },
-        merge() {
-          return this;
-        },
-        setBackground() { return this; },
-        setFontColor() { return this; },
-        setFontWeight() { return this; },
-        setFontSize() { return this; },
-        setFontStyle() { return this; },
-        setFontFamily() { return this; },
-        setVerticalAlignment() { return this; },
-        setWrapStrategy() { return this; },
-        setDataValidation() { return this; },
-        setNumberFormat(fmt) {
-          for (let r = 0; r < numRows; r++) {
-            for (let c = 0; c < numCols; c++) {
-              formats[key(r1 + r, c1 + c)] = fmt;
-            }
-          }
-          return this;
-        },
-        _formats: formats,
-      };
-    }
-
-    const sheetApi = {
-      _grid: grid,
-      _formulas: formulas,
-      _formats: formats,
-      getName: () => name,
-      getFormUrl: () => (name === 'Form Responses 1' ? 'https://docs.google.com/forms/d/test/edit' : null),
-      getLastRow() {
-        let maxR = 0;
-        for (const k of Object.keys(grid)) {
-          if (grid[k] === '' || grid[k] === undefined) continue;
-          const r = Number(k.split(':')[0]);
-          if (r > maxR) maxR = r;
-        }
-        return maxR;
-      },
-      getLastColumn() {
-        let maxC = 0;
-        for (const k of Object.keys(grid)) {
-          if (grid[k] === '' || grid[k] === undefined) continue;
-          const c = Number(k.split(':')[1]);
-          if (c > maxC) maxC = c;
-        }
-        return maxC;
-      },
-      getRange(a, b, c, d) {
-        if (typeof a === 'string') {
-          if (a === 'E:E') return makeRange(1, 5, 100, 1);
-          const parts = a.split(':');
-          const start = parseA1(parts[0]);
-          const end = parts[1] ? parseA1(parts[1]) : start;
-          return makeRange(
-            start.row,
-            start.col,
-            end.row - start.row + 1,
-            end.col - start.col + 1
-          );
-        }
-        return makeRange(a, b, c || 1, d || 1);
-      },
-      setColumnWidth() {},
-      setFrozenRows() {},
-    };
-
-    return sheetApi;
+class MockRange {
+  constructor(sheet, row, col, numRows, numCols) {
+    this.sheet = sheet;
+    this.row = row;
+    this.col = col;
+    this.numRows = numRows;
+    this.numCols = numCols;
   }
 
-  const sheetsMap = {};
-  if (overrides.sheets) {
-    for (const [name, sheet] of Object.entries(overrides.sheets)) {
-      sheetsMap[name] = sheet;
-    }
+  getValue() {
+    this.sheet._ensureSize(this.row, this.col);
+    const v = this.sheet.grid[this.row - 1][this.col - 1];
+    return v === undefined ? '' : v;
   }
 
-  const mockSpreadsheet = {
-    getSheetByName: (name) => sheetsMap[name] || null,
-    getSheets: () => Object.values(sheetsMap),
-    insertSheet: (name) => {
-      const s = createMockSheet(name);
-      sheetsMap[name] = s;
-      return s;
-    },
-    getFormUrl: () =>
-      overrides.linkedFormUrl !== undefined
-        ? overrides.linkedFormUrl
-        : 'https://docs.google.com/forms/d/test/edit',
-    getSpreadsheetTimeZone: () => 'America/Toronto',
-    toast() {},
-  };
-
-  const existingTriggers = (overrides.existingTriggers || []).map((fnName, idx) => ({
-    id: idx + 1,
-    getHandlerFunction: () => fnName,
-  }));
-
-  const FakeDate = overrides.fixedDate
-    ? class extends Date {
-        constructor(...args) {
-          if (args.length === 0) {
-            super(overrides.fixedDate.getTime());
-          } else {
-            super(...args);
-          }
-        }
-        static now() {
-          return overrides.fixedDate.getTime();
-        }
+  getValues() {
+    this.sheet._ensureSize(this.row + this.numRows - 1, this.col + this.numCols - 1);
+    const out = [];
+    for (let r = 0; r < this.numRows; r++) {
+      const rowArr = [];
+      for (let c = 0; c < this.numCols; c++) {
+        const v = this.sheet.grid[this.row - 1 + r][this.col - 1 + c];
+        rowArr.push(v === undefined ? '' : v);
       }
-    : Date;
+      out.push(rowArr);
+    }
+    return out;
+  }
 
-  const sandbox = {
-    module: { exports: {} },
-    Date: FakeDate,
-    Map,
-    Array,
-    Number,
-    String,
-    Boolean,
-    Math,
-    isFinite,
-    Logger: { log: () => {} },
-    Session: { getScriptTimeZone: () => 'America/Toronto' },
-    Utilities: {
-      formatDate(date, tz, fmt) {
-        const d = new Date(date.getTime());
-        const pad = (n) => String(n).padStart(2, '0');
-        const datePart = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-        if (fmt === 'yyyy-MM-dd') return datePart;
-        return (
-          `${datePart} ` +
-          `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-        );
-      },
-    },
-    LockService: {
-      getScriptLock: () => ({
-        waitLock: () => {
-          lockCount++;
-        },
-        releaseLock: () => {},
-      }),
-    },
-    PropertiesService: {
-      getScriptProperties: () => ({
-        getProperty: (k) => (k in propsStore ? propsStore[k] : null),
-        setProperty: (k, v) => {
-          propsStore[k] = String(v);
-        },
-      }),
-    },
-    SpreadsheetApp: {
-      WrapStrategy: { WRAP: 'WRAP' },
-      getActiveSpreadsheet: () => mockSpreadsheet,
-      flush: () => {
-        flushCount++;
-      },
-      newDataValidation: () => {
-        const builder = {
-          requireNumberGreaterThanOrEqualTo: () => builder,
-          requireValueInList: () => builder,
-          requireNumberBetween: () => builder,
-          setAllowInvalid: () => builder,
-          setHelpText: () => builder,
-          build: () => ({}),
-        };
-        return builder;
-      },
-      getUi: () => {
-        throw new Error('No UI in unit test');
-      },
-    },
-    FormApp: {
-      openByUrl: (url) => {
-        if (!url) throw new Error('Invalid URL');
-        return mockForm;
-      },
-    },
-    ScriptApp: {
-      WeekDay: {
-        SUNDAY: 'SUNDAY',
-        MONDAY: 'MONDAY',
-        TUESDAY: 'TUESDAY',
-        WEDNESDAY: 'WEDNESDAY',
-        THURSDAY: 'THURSDAY',
-        FRIDAY: 'FRIDAY',
-        SATURDAY: 'SATURDAY',
-      },
-      getProjectTriggers: () => existingTriggers,
-      deleteTrigger: (t) => deletedTriggers.push(t.getHandlerFunction()),
-      newTrigger: (handler) => {
-        const entry = { handler, type: null, hour: null, day: null };
-        const builder = {
-          forSpreadsheet() {
-            entry.type = 'spreadsheet';
-            return builder;
-          },
-          onFormSubmit() {
-            entry.event = 'onFormSubmit';
-            return builder;
-          },
-          onEdit() {
-            entry.event = 'onEdit';
-            return builder;
-          },
-          timeBased() {
-            entry.type = 'timeBased';
-            return builder;
-          },
-          onWeekDay(d) {
-            entry.day = d;
-            return builder;
-          },
-          atHour(h) {
-            entry.hour = h;
-            return builder;
-          },
-          create() {
-            triggerLog.push(entry);
-            return entry;
-          },
-        };
-        return builder;
-      },
-    },
-    createMockSheet,
+  setValue(val) {
+    this.sheet._ensureSize(this.row, this.col);
+    this.sheet.grid[this.row - 1][this.col - 1] = val;
+    return this;
+  }
+
+  setValues(values) {
+    this.sheet._ensureSize(this.row + values.length - 1, this.col + values[0].length - 1);
+    for (let r = 0; r < values.length; r++) {
+      for (let c = 0; c < values[r].length; c++) {
+        this.sheet.grid[this.row - 1 + r][this.col - 1 + c] = values[r][c];
+      }
+    }
+    return this;
+  }
+
+  clearContent() {
+    this.sheet._ensureSize(this.row + this.numRows - 1, this.col + this.numCols - 1);
+    for (let r = 0; r < this.numRows; r++) {
+      for (let c = 0; c < this.numCols; c++) {
+        this.sheet.grid[this.row - 1 + r][this.col - 1 + c] = '';
+      }
+    }
+    return this;
+  }
+
+  setBackground() { return this; }
+  setFontColor() { return this; }
+  setFontWeight() { return this; }
+  setNumberFormat() { return this; }
+}
+
+function parseA1(a1) {
+  const parts = String(a1).split(':');
+  const parseCell = (s) => {
+    const m = s.match(/^([A-Z]+)(\d+)$/i);
+    let col = 0;
+    const letters = m[1].toUpperCase();
+    for (let i = 0; i < letters.length; i++) {
+      col = col * 26 + (letters.charCodeAt(i) - 64);
+    }
+    return { col, row: parseInt(m[2], 10) };
   };
-
-  vm.createContext(sandbox);
-  vm.runInContext(code, sandbox);
-
+  const start = parseCell(parts[0]);
+  const end = parts[1] ? parseCell(parts[1]) : start;
   return {
-    exports: sandbox.module.exports,
-    mockForm,
-    mockSpreadsheet,
-    sheetsMap,
-    propsStore,
-    triggerLog,
-    deletedTriggers,
-    getStats: () => ({ lockCount, flushCount }),
-    createMockSheet,
+    row: start.row,
+    col: start.col,
+    numRows: end.row - start.row + 1,
+    numCols: end.col - start.col + 1,
   };
 }
 
-describe('Phone Normalization & Privacy Masking', () => {
-  it('strips non-digits and takes trailing 10 digits', () => {
-    const { exports } = loadCodeGs();
-    assert.equal(exports.normalizePhone('+1 (416) 555-1234'), '4165551234');
-    assert.equal(exports.normalizePhone('416.555.1234'), '4165551234');
-    assert.equal(exports.normalizePhone(9051234567), '9051234567');
-    assert.equal(exports.normalizePhone('   '), '');
-    assert.equal(exports.normalizePhone(null), '');
-  });
-
-  it('masks participant name using last 4 digits only', () => {
-    const { exports } = loadCodeGs();
-    assert.equal(exports.formatMaskedName('  Alice  ', '4165551234'), 'Alice (***-1234)');
-    assert.equal(exports.formatMaskedName('', '4165559876'), 'Participant (***-9876)');
-  });
-});
-
-describe('FIFO Queue, Deduplication, Cancellation & Waitlist Promotion', () => {
-  const header = ['Timestamp', 'Name / Nickname', 'Phone Number', 'Action'];
-
-  it('promotes #1 waitlist when a confirmed player cancels and preserves rank on duplicate signup', () => {
-    const { exports } = loadCodeGs();
-    const rows = [
-      header,
-      [new Date('2026-12-01T10:00:00Z'), 'Alice', '416-555-1111', 'Sign Up'],
-      [new Date('2026-12-01T10:05:00Z'), 'Bob', '(416) 555-2222', 'Sign Up'],
-      [new Date('2026-12-01T10:10:00Z'), 'Charlie', '+1 416 555 3333', 'Sign Up'],
-      // Alice re-submits Sign Up with updated nickname -> updates name, keeps rank #1 timestamp
-      [new Date('2026-12-01T10:12:00Z'), 'Alice C.', '14165551111', 'Sign Up'],
-      // Bob cancels -> Charlie should promote to #2 Confirmed
-      [new Date('2026-12-01T10:15:00Z'), 'Bob', '4165552222', 'Cancel'],
-      // Dana signs up -> goes to Waitlist #1
-      [new Date('2026-12-01T10:20:00Z'), 'Dana', '905-555-4444', 'Sign Up'],
-      // Unknown person cancels -> safe no-op
-      [new Date('2026-12-01T10:25:00Z'), 'Ghost', '905-555-9999', 'Cancel'],
-    ];
-
-    const colMap = exports.resolveResponseColumns(header);
-    const roster = exports.buildRosterFromResponses(rows, colMap, 0, 2);
-
-    assert.equal(roster.confirmed.length, 2);
-    assert.deepEqual(
-      JSON.parse(JSON.stringify(roster.confirmed.map((x) => [x.rank, x.name, x.phone]))),
-      [
-        [1, 'Alice C.', '4165551111'],
-        [2, 'Charlie', '4165553333'],
-      ]
-    );
-
-    assert.equal(roster.waitlist.length, 1);
-    assert.deepEqual(
-      JSON.parse(JSON.stringify(roster.waitlist.map((x) => [x.position, x.name, x.phone]))),
-      [[1, 'Dana', '9055554444']]
-    );
-  });
-
-  it('places a cancelled user who re-signs-up at the back of the FIFO queue', () => {
-    const { exports } = loadCodeGs();
-    const rows = [
-      header,
-      [new Date('2026-12-01T10:00:00Z'), 'Alice', '4165551111', 'Sign Up'],
-      [new Date('2026-12-01T10:05:00Z'), 'Bob', '4165552222', 'Sign Up'],
-      [new Date('2026-12-01T10:10:00Z'), 'Alice', '4165551111', 'Cancel'],
-      [new Date('2026-12-01T10:15:00Z'), 'Alice', '4165551111', 'Sign Up'],
-    ];
-
-    const roster = exports.buildRosterFromResponses(rows, exports.resolveResponseColumns(header), 0, 1);
-    assert.equal(roster.confirmed[0].name, 'Bob');
-    assert.equal(roster.waitlist[0].name, 'Alice');
-  });
-
-  it('isolates rounds using Round Start Timestamp', () => {
-    const { exports } = loadCodeGs();
-    const roundStart = new Date('2026-12-02T12:00:00Z').getTime();
-    const rows = [
-      header,
-      [new Date('2026-12-01T10:00:00Z'), 'Old Player', '4165550000', 'Sign Up'],
-      [new Date('2026-12-02T12:00:00Z'), 'New Player', '4165551234', 'Sign Up'],
-    ];
-
-    const roster = exports.buildRosterFromResponses(
-      rows,
-      exports.resolveResponseColumns(header),
-      roundStart,
-      14
-    );
-    assert.equal(roster.confirmed.length, 1);
-    assert.equal(roster.confirmed[0].name, 'New Player');
-  });
-});
-
-describe('End-to-End Script Handlers (Form Submit, Settings Edit, Archive & Triggers)', () => {
-  function setupEnvironment(options = {}) {
-    const env = loadCodeGs(options);
-    env.exports.initializeWorkbookLayout();
-
-    const respSheet = env.createMockSheet('Form Responses 1');
-    respSheet.getRange('A1:D1').setValues([
-      ['Timestamp', 'Name / Nickname', 'Phone Number', 'Action'],
-    ]);
-    env.sheetsMap['Form Responses 1'] = respSheet;
-
-    return env;
+class MockSheet {
+  constructor(name, initialRows = []) {
+    this.name = name;
+    this.grid = initialRows.map((r) => r.slice());
   }
 
-  it('handleFormSubmit updates Live Roster and WhatsApp announcement without leaking full phones', () => {
-    const env = setupEnvironment();
-    const settings = env.sheetsMap['Settings'];
-    settings.getRange('B5').setValue(1); // Capacity = 1
+  _ensureSize(maxRow, maxCol) {
+    while (this.grid.length < maxRow) {
+      this.grid.push([]);
+    }
+    for (let r = 0; r < maxRow; r++) {
+      while (this.grid[r].length < maxCol) {
+        this.grid[r].push('');
+      }
+    }
+  }
 
-    const responses = env.sheetsMap['Form Responses 1'];
-    responses.getRange('A2:D3').setValues([
-      [new Date('2026-12-03T10:00:00Z'), 'Alice', '4165551234', 'Sign Up'],
-      [new Date('2026-12-03T10:05:00Z'), 'Bob', '9055559876', 'Sign Up'],
-    ]);
+  getName() { return this.name; }
 
-    const beforeStats = env.getStats();
-    env.exports.handleFormSubmit({});
-    const afterStats = env.getStats();
+  getLastRow() {
+    for (let r = this.grid.length - 1; r >= 0; r--) {
+      if (this.grid[r].some((cell) => cell !== '' && cell !== undefined && cell !== null)) {
+        return r + 1;
+      }
+    }
+    return 0;
+  }
 
-    const live = env.sheetsMap['Live Roster'];
-    assert.equal(live.getRange('A10').getValue(), 1);
-    assert.equal(live.getRange('B10').getValue(), 'Alice (***-1234)');
-    assert.equal(live.getRange('E10').getValue(), 1);
-    assert.equal(live.getRange('F10').getValue(), 'Bob (***-9876)');
-    assert.equal(live.getRange('B6').getValue(), 'Full — Waitlist Active (1 waiting)');
+  getLastColumn() {
+    let maxC = 0;
+    for (let r = 0; r < this.grid.length; r++) {
+      for (let c = this.grid[r].length - 1; c >= 0; c--) {
+        if (this.grid[r][c] !== '' && this.grid[r][c] !== undefined && this.grid[r][c] !== null) {
+          if (c + 1 > maxC) maxC = c + 1;
+          break;
+        }
+      }
+    }
+    return maxC;
+  }
 
-    const announcement = live.getRange('E2').getValue();
-    assert.match(announcement, /Alice \(\*\*\*-1234\)/);
-    assert.match(announcement, /Bob \(\*\*\*-9876\)/);
-    assert.doesNotMatch(announcement, /4165551234/);
-    assert.doesNotMatch(announcement, /9055559876/);
-    assert.equal(afterStats.lockCount - beforeStats.lockCount, 1);
-    assert.equal(afterStats.flushCount - beforeStats.flushCount, 1);
+  getRange(rowOrA1, col, numRows = 1, numCols = 1) {
+    if (typeof rowOrA1 === 'string') {
+      const p = parseA1(rowOrA1);
+      return new MockRange(this, p.row, p.col, p.numRows, p.numCols);
+    }
+    return new MockRange(this, rowOrA1, col, numRows, numCols);
+  }
+
+  setFrozenRows() { return this; }
+  setColumnWidth() { return this; }
+}
+
+class MockSpreadsheet {
+  constructor(id, timeZone = 'America/Toronto') {
+    this.id = id;
+    this.timeZone = timeZone;
+    this.sheets = [];
+  }
+
+  getSpreadsheetTimeZone() { return this.timeZone; }
+
+  getSheetByName(name) {
+    return this.sheets.find((s) => s.name === name) || null;
+  }
+
+  getSheets() { return this.sheets; }
+
+  insertSheet(name, index) {
+    const s = new MockSheet(name);
+    if (typeof index === 'number') {
+      this.sheets.splice(index, 0, s);
+    } else {
+      this.sheets.push(s);
+    }
+    return s;
+  }
+}
+
+function installGasGlobals(activeSs, externalSpreadsheetsById = {}) {
+  const triggers = [];
+  global.SpreadsheetApp = {
+    getActiveSpreadsheet: () => activeSs,
+    openById: (id) => {
+      if (!externalSpreadsheetsById[id]) {
+        throw new Error('Spreadsheet not found: ' + id);
+      }
+      return externalSpreadsheetsById[id];
+    },
+    flush: () => {},
+    getUi: () => {
+      throw new Error('No UI in headless execution');
+    },
+  };
+  global.LockService = {
+    getScriptLock: () => ({
+      waitLock: () => {},
+      releaseLock: () => {},
+    }),
+  };
+  global.ScriptApp = {
+    getProjectTriggers: () => triggers.slice(),
+    deleteTrigger: (t) => {
+      const idx = triggers.indexOf(t);
+      if (idx !== -1) triggers.splice(idx, 1);
+    },
+    newTrigger: (fnName) => ({
+      timeBased: () => ({
+        everyMinutes: (mins) => ({
+          create: () => {
+            const trig = { getHandlerFunction: () => fnName, mins };
+            triggers.push(trig);
+            return trig;
+          },
+        }),
+      }),
+    }),
+    getService: () => ({
+      getUrl: () => 'https://script.google.com/macros/s/MOCK_DEPLOY_ID/exec',
+    }),
+  };
+  global.Logger = { log: () => {} };
+  return { triggers };
+}
+
+const app = require('../Code.gs');
+
+// ============================================================================
+// TEST SUITES
+// ============================================================================
+
+describe('Email Validation & Profile Master Parsing (Any Email + Optional Phone)', () => {
+  it('accepts any standard email domain and rejects malformed strings', () => {
+    assert.equal(app.isValidEmail('  Alex.Player+1@Gmail.com '), true);
+    assert.equal(app.isValidEmail('coach@outlook.com'), true);
+    assert.equal(app.isValidEmail('member@utoronto.ca'), true);
+    assert.equal(app.isValidEmail('missing-at-sign.com'), false);
+    assert.equal(app.isValidEmail('bad@domain'), false);
+    assert.equal(app.isValidEmail(''), false);
   });
 
-  it('handleSettingsEdit ignores edits on other tabs and syncs Form + Capacity changes on Settings tab', () => {
-    const env = setupEnvironment();
-    const settings = env.sheetsMap['Settings'];
-    const live = env.sheetsMap['Live Roster'];
-    const responses = env.sheetsMap['Form Responses 1'];
+  it('parses rich Google Form responses with optional phone and deduplicates latest row by email', () => {
+    const rows = [
+      [
+        'Timestamp',
+        'Email Address',
+        'Full Name',
+        'Preferred Name / WhatsApp Name',
+        'Phone Number (Optional)',
+        'Age Group',
+        'Skill Level (1-5)',
+        'Preferred Position(s)',
+      ],
+      ['2026-12-01 10:00', 'Alex@Yahoo.com', 'Alexander Li', 'Alex', '', 'Under 30', 3, 'Midfield'],
+      // Updated submission by same email (different case, new skill & position)
+      ['2026-12-02 11:00', 'alex@yahoo.com', 'Alexander Li', 'Alex L', '416-555-9876', '40+', 5, 'Goalkeeper'],
+      ['2026-12-02 12:00', 'sam@company.org', 'Samira Patel', 'Sam', '', '30–39', 4, 'Forward / Striker'],
+    ];
 
-    responses.getRange('A2:D3').setValues([
-      [new Date('2026-12-03T10:00:00Z'), 'Alice', '4165551234', 'Sign Up'],
-      [new Date('2026-12-03T10:05:00Z'), 'Bob', '9055559876', 'Sign Up'],
-    ]);
+    const map = app.parseProfileRows(rows);
+    assert.equal(Object.keys(map).length, 2);
+    assert.equal(map['alex@yahoo.com'].displayName, 'Alex L');
+    assert.equal(map['alex@yahoo.com'].skillLevel, 5);
+    assert.equal(map['alex@yahoo.com'].phoneLast4, '9876');
+    assert.equal(map['alex@yahoo.com'].ageGroup, '40+');
+    assert.equal(map['alex@yahoo.com'].positions, 'Goalkeeper');
 
-    // Edit on Live Roster should be completely ignored
-    env.exports.handleSettingsEdit({ range: live.getRange('B2') });
-    assert.equal(env.mockForm.title, '');
+    // Optional phone left blank -> clean label without (***-XXXX)
+    assert.equal(map['sam@company.org'].phoneLast4, '');
+    assert.equal(app.formatPublicPlayerLabel(map['sam@company.org'].displayName, map['sam@company.org'].phoneLast4), 'Sam');
+    assert.equal(app.formatPublicPlayerLabel(map['alex@yahoo.com'].displayName, map['alex@yahoo.com'].phoneLast4), 'Alex L (***-9876)');
+  });
+});
 
-    // Edit Settings!B2 (Event Name) and B5 (Capacity = 2)
-    settings.getRange('B2').setValue('Wednesday Futsal');
-    settings.getRange('B3').setValue('2026-12-09 07:00 PM');
-    settings.getRange('B4').setValue('Community Gym');
-    settings.getRange('B5').setValue(2);
+describe('Metadata Schedule Rule Engine & Cycle State Transitions', () => {
+  const wedRule = {
+    sessionCode: 'WED_PM',
+    enabled: true,
+    clearRule: 'Wed 19:30',
+    openRule: 'Wed 19:30',
+    closeRule: 'Wed 16:30',
+    eventRule: 'Wed 17:30',
+  };
 
-    env.exports.handleSettingsEdit({ range: settings.getRange('B5') });
+  it('maintains T_clear <= T_open < T_close <= T_event and transitions OPEN -> CLOSED -> Next Cycle OPEN', () => {
+    const tz = 'America/Toronto';
 
-    assert.equal(env.mockForm.title, 'Wednesday Futsal | 2026-12-09 07:00 PM');
-    assert.match(env.mockForm.description, /Community Gym/);
-    assert.match(env.mockForm.description, /Capacity: 2 spots/);
-    assert.equal(live.getRange('B10').getValue(), 'Alice (***-1234)');
-    assert.equal(live.getRange('B11').getValue(), 'Bob (***-9876)');
-    assert.equal(live.getRange('E10').getValue(), '');
+    // 1) Thursday Dec 3, 2026 12:00 EST -> should be OPEN for 2026-12-09_WED_PM
+    const thuNoon = app.zonedWallClockToEpochMs(2026, 12, 3, 12, 0, tz);
+    const w1 = app.computeCycleWindow(wedRule, thuNoon, tz);
+    assert.equal(w1.cycleKey, '2026-12-09_WED_PM');
+    assert.equal(w1.state, 'OPEN');
+    assert.ok(w1.tClear <= w1.tOpen && w1.tOpen < w1.tClose && w1.tClose <= w1.tEvent);
 
-    // Reduce capacity back to 1 -> Bob is demoted back to Waitlist #1
-    settings.getRange('B5').setValue(1);
-    env.exports.handleSettingsEdit({ range: settings.getRange('B5') });
-    assert.equal(live.getRange('B10').getValue(), 'Alice (***-1234)');
-    assert.equal(live.getRange('B11').getValue(), '');
-    assert.equal(live.getRange('F10').getValue(), 'Bob (***-9876)');
-    assert.equal(live.getRange('B6').getValue(), 'Full — Waitlist Active (1 waiting)');
+    // 2) Wednesday Dec 9, 2026 17:00 EST (after 16:30 close, during game before 19:30 clear) -> CLOSED, same cycle!
+    const wedGameTime = app.zonedWallClockToEpochMs(2026, 12, 9, 17, 0, tz);
+    const w2 = app.computeCycleWindow(wedRule, wedGameTime, tz);
+    assert.equal(w2.cycleKey, '2026-12-09_WED_PM');
+    assert.equal(w2.state, 'CLOSED');
+
+    // 3) Wednesday Dec 9, 2026 19:31 EST (1 min after 19:30 Clear_Rule) -> rolls over to 2026-12-16_WED_PM OPEN!
+    const wedAfterClear = app.zonedWallClockToEpochMs(2026, 12, 9, 19, 31, tz);
+    const w3 = app.computeCycleWindow(wedRule, wedAfterClear, tz);
+    assert.equal(w3.cycleKey, '2026-12-16_WED_PM');
+    assert.equal(w3.state, 'OPEN');
   });
 
-  it('runWeeklyArchiveAndReset only executes on Sunday, archives full 10-digit phones, updates Round Start Timestamp, and clears Live Roster', () => {
-    // Non-Sunday (Wednesday 2026-12-02)
-    const wednesdayEnv = setupEnvironment({
-      fixedDate: new Date('2026-12-02T17:30:00Z'), // Wednesday
+  it('supports delayed Open_Rule (PENDING state) and "Next" prefix rules', () => {
+    const tz = 'America/Toronto';
+    const delayedRule = {
+      sessionCode: 'WED_PM',
+      enabled: true,
+      clearRule: 'Wed 20:00',
+      openRule: 'Sun 12:00',
+      closeRule: 'Wed 16:00',
+      eventRule: 'Next Wed 17:30',
+    };
+    const friMorning = app.zonedWallClockToEpochMs(2026, 12, 4, 9, 0, tz);
+    const w = app.computeCycleWindow(delayedRule, friMorning, tz);
+    assert.equal(w.cycleKey, '2026-12-09_WED_PM');
+    assert.equal(w.state, 'PENDING');
+  });
+});
+
+describe('Multi-Factor Balanced Team Optimizer (2 vs 4 Teams, Skill, GK, 40+)', () => {
+  it('splits 12 players into 2 equal teams balancing GKs, Skill, and 40+ veterans', () => {
+    const players = [
+      { name: 'GK1', skillLevel: 4, ageGroup: '40+', positions: 'Goalkeeper', submittedAtMs: 1 },
+      { name: 'GK2', skillLevel: 4, ageGroup: 'Under 30', positions: 'Goalkeeper', submittedAtMs: 2 },
+      { name: 'P3', skillLevel: 5, ageGroup: '40+', positions: 'Forward', submittedAtMs: 3 },
+      { name: 'P4', skillLevel: 5, ageGroup: 'Under 30', positions: 'Midfield', submittedAtMs: 4 },
+      { name: 'P5', skillLevel: 4, ageGroup: '40+', positions: 'Defense', submittedAtMs: 5 },
+      { name: 'P6', skillLevel: 4, ageGroup: '40+', positions: 'Defense', submittedAtMs: 6 },
+      { name: 'P7', skillLevel: 3, ageGroup: '30–39', positions: 'Midfield', submittedAtMs: 7 },
+      { name: 'P8', skillLevel: 3, ageGroup: '30–39', positions: 'Forward', submittedAtMs: 8 },
+      { name: 'P9', skillLevel: 2, ageGroup: 'Under 30', positions: 'Defense', submittedAtMs: 9 },
+      { name: 'P10', skillLevel: 2, ageGroup: 'Under 30', positions: 'Midfield', submittedAtMs: 10 },
+      { name: 'P11', skillLevel: 1, ageGroup: '40+', positions: 'Any', submittedAtMs: 11 },
+      { name: 'P12', skillLevel: 1, ageGroup: '40+', positions: 'Any', submittedAtMs: 12 },
+    ];
+
+    const res = app.generateBalancedTeams(players, 'AUTO');
+    assert.equal(res.teamCount, 2);
+    assert.equal(res.teams[0].count, 6);
+    assert.equal(res.teams[1].count, 6);
+    // GKs split 1 and 1
+    assert.equal(res.teams[0].gkCount, 1);
+    assert.equal(res.teams[1].gkCount, 1);
+    // Total skill 38 -> 19 vs 19!
+    assert.equal(res.teams[0].totalSkill, 19);
+    assert.equal(res.teams[1].totalSkill, 19);
+    // 6 veterans (40+) -> 3 vs 3!
+    assert.equal(res.teams[0].count40Plus, 3);
+    assert.equal(res.teams[1].count40Plus, 3);
+  });
+
+  it('automatically switches to 4 balanced teams when headcount >= 28 (e.g. 45 players -> 12,11,11,11)', () => {
+    const players = [];
+    for (let i = 1; i <= 45; i++) {
+      players.push({
+        name: 'Player' + i,
+        skillLevel: ((i - 1) % 5) + 1,
+        ageGroup: i % 3 === 0 ? '40+' : 'Under 30',
+        positions: i <= 4 ? 'Goalkeeper' : 'Midfield',
+        submittedAtMs: i * 1000,
+      });
+    }
+    const res = app.generateBalancedTeams(players, 'AUTO');
+    assert.equal(res.teamCount, 4);
+    const counts = res.teams.map((t) => t.count);
+    assert.equal(Math.max(...counts) - Math.min(...counts) <= 1, true);
+    // 4 GKs distributed 1 per team
+    assert.deepEqual(res.teams.map((t) => t.gkCount), [1, 1, 1, 1]);
+  });
+});
+
+describe('End-to-End Web App Flow: Profile Gate, Threshold Auto-Team & Auto-Cancel, Waitlist, Cycle Rollover', () => {
+  it('enforces Profile Gate, forms teams at 10+, cancels teams when dropping to 9, and hides emails/skills publicly', () => {
+    const mainSs = new MockSpreadsheet('MAIN_SS', 'America/Toronto');
+    const profileSs = new MockSpreadsheet('PROFILE_SS', 'America/Toronto');
+
+    const profileRows = [
+      ['Timestamp', 'Email', 'Full Name', 'Preferred Name', 'Phone (Optional)', 'Age Group', 'Skill Level', 'Preferred Position'],
+    ];
+    for (let i = 1; i <= 12; i++) {
+      profileRows.push([
+        '2026-12-01',
+        `p${i}@example.org`,
+        `Full Player ${i}`,
+        `Player${i}`,
+        '',
+        i % 2 === 0 ? '40+' : 'Under 30',
+        ((i - 1) % 5) + 1,
+        i <= 2 ? 'Goalkeeper' : 'Midfield',
+      ]);
+    }
+    profileSs.sheets.push(new MockSheet('Form Responses 1', profileRows));
+
+    const { triggers } = installGasGlobals(mainSs, {
+      [app.APP_CONFIG.DEFAULTS.PROFILE_SHEET_ID]: profileSs,
     });
-    wednesdayEnv.sheetsMap['Form Responses 1'].getRange('A2:D2').setValues([
-      [new Date('2026-12-01T10:00:00Z'), 'Alice', '4165551234', 'Sign Up'],
-    ]);
-    wednesdayEnv.exports.handleFormSubmit({});
-    wednesdayEnv.exports.runWeeklyArchiveAndReset();
-    assert.equal(wednesdayEnv.sheetsMap['Attendance Archive'].getLastRow(), 1); // Only header
 
-    // Sunday 2026-12-06 12:15 PM EST (17:15 UTC)
-    const sundayDate = new Date('2026-12-06T12:15:00-05:00');
-    const sundayEnv = setupEnvironment({ fixedDate: sundayDate });
-    sundayEnv.sheetsMap['Settings'].getRange('B5').setValue(1);
-    sundayEnv.sheetsMap['Form Responses 1'].getRange('A2:D3').setValues([
-      [new Date('2026-12-05T10:00:00Z'), 'Alice', '012-345-6789', 'Sign Up'],
-      [new Date('2026-12-05T10:05:00Z'), 'Bob', '905-555-9876', 'Sign Up'],
-    ]);
-    sundayEnv.exports.handleFormSubmit({});
+    app.setupSystem();
+    assert.equal(triggers.length, 1);
 
-    sundayEnv.exports.runWeeklyArchiveAndReset();
+    const nowOpen = new Date(app.zonedWallClockToEpochMs(2026, 12, 3, 14, 0, 'America/Toronto'));
 
-    const archive = sundayEnv.sheetsMap['Attendance Archive'];
-    assert.equal(archive.getLastRow(), 2);
-    assert.equal(archive.getRange('D2').getValue(), 'Alice');
-    assert.equal(archive.getRange('E2').getValue(), '0123456789'); // Unmasked full 10-digit preserved
-    assert.equal(archive._formats['2:5'], '@');
+    // 1) Unregistered user checkProfile -> profileExists: false, no redirect, returns form URL
+    const missingCheck = app.checkProfile('SAT_AM', 'stranger@outlook.com', nowOpen);
+    assert.equal(missingCheck.ok, true);
+    assert.equal(missingCheck.validEmail, true);
+    assert.equal(missingCheck.profileExists, false);
+    assert.ok(missingCheck.profileFormUrl.includes('docs.google.com/forms'));
 
-    const summary = sundayEnv.sheetsMap['Session Summary'];
-    assert.equal(summary.getLastRow(), 2);
-    assert.equal(summary.getRange('B2').getValue(), 'Sunday');
-    assert.equal(summary.getRange('E2').getValue(), 1); // Confirmed Count
-    assert.equal(summary.getRange('F2').getValue(), 1); // Waitlist Count
-    assert.equal(summary.getRange('G2').getValue(), 1); // Max Capacity
-    assert.equal(summary.getRange('H2').getValue(), '100%'); // Fill Rate
+    // Unregistered submitRegistration is blocked
+    const blockedSubmit = app.submitRegistration('SAT_AM', 'stranger@outlook.com', nowOpen);
+    assert.equal(blockedSubmit.ok, false);
+    assert.equal(blockedSubmit.code, 'PROFILE_MISSING');
 
-    const settings = sundayEnv.sheetsMap['Settings'];
-    assert.equal(settings.getRange('B10').getValue(), sundayDate.getTime());
-    assert.equal(
-      sundayEnv.propsStore['ROUND_START_TIMESTAMP'],
-      String(sundayDate.getTime())
-    );
-    // Date & Time auto-advances to next Sunday (2026-12-13 08:30 AM) and updates Form title
-    assert.equal(settings.getRange('B3').getValue(), '2026-12-13 08:30 AM');
-    assert.equal(sundayEnv.mockForm.title, 'Sunday Morning Soccer | 2026-12-13 08:30 AM');
+    // 2) Sign up 9 registered players -> below Min_Team_Players (10), so UNGROUPED
+    for (let i = 1; i <= 9; i++) {
+      const sub = app.submitRegistration('SAT_AM', `p${i}@example.org`, new Date(nowOpen.getTime() + i * 1000));
+      assert.equal(sub.ok, true);
+    }
+    let page = app.getPageData('SAT_AM', 'p1@example.org', nowOpen);
+    assert.equal(page.rosterStats.activeCount, 9);
+    assert.notEqual(page.rosterStats.teamStatus, 'GROUPED');
+    assert.equal(page.rosterStats.teams.length, 0);
 
-    const live = sundayEnv.sheetsMap['Live Roster'];
-    assert.equal(live.getRange('B10').getValue(), '');
-    assert.equal(live.getRange('F10').getValue(), '');
-    assert.equal(live.getRange('B6').getValue(), 'Round closed & archived. Ready for next event.');
+    // 3) 10th player signs up -> hits Min_Team_Players (10), automatically forms 2 balanced teams!
+    const tenth = app.submitRegistration('SAT_AM', 'p10@example.org', new Date(nowOpen.getTime() + 10000));
+    assert.equal(tenth.ok, true);
+    assert.equal(tenth.payload.rosterStats.activeCount, 10);
+    assert.equal(tenth.payload.rosterStats.teamStatus, 'GROUPED');
+    assert.equal(tenth.payload.rosterStats.teams.length, 2);
+    assert.equal(tenth.payload.rosterStats.teams[0].count, 5);
+    assert.equal(tenth.payload.rosterStats.teams[1].count, 5);
 
-    // Admin updates Settings for next week's event -> banner opens up again
-    settings.getRange('B4').setValue('Oakville Field #3');
-    sundayEnv.exports.handleSettingsEdit({ range: settings.getRange('B4') });
-    assert.equal(live.getRange('B6').getValue(), 'Open — 1 spot remaining');
-  });
+    // Verify public payload does NOT leak other players' emails or raw skill ratings
+    const serializedPublic = JSON.stringify(tenth.payload.rosterStats);
+    assert.equal(serializedPublic.includes('@example.org'), false);
+    assert.equal(serializedPublic.includes('skillLevel'), false);
 
-  it('supports standalone Wednesday instance: skips on Sunday, archives & advances +7 days on Wednesday night', () => {
-    const wedNight = new Date('2026-12-02T23:15:00-05:00');
-    const env = setupEnvironment({ fixedDate: wedNight });
-    const settings = env.sheetsMap['Settings'];
-    settings.getRange('B2').setValue('Wednesday Evening Soccer');
-    settings.getRange('B3').setValue('2026-12-02 07:30 PM');
-    settings.getRange('B6').setValue('Wednesday');
-    settings.getRange('B7').setValue('07:30 PM');
-    settings.getRange('B8').setValue(23);
+    // 4) Player 5 cancels -> headcount drops to 9 (< 10) -> automatically cancels teams!
+    const cancelRes = app.cancelRegistration('SAT_AM', 'p5@example.org', new Date(nowOpen.getTime() + 20000));
+    assert.equal(cancelRes.ok, true);
+    assert.equal(cancelRes.payload.rosterStats.activeCount, 9);
+    assert.equal(cancelRes.payload.rosterStats.teamStatus, 'CANCELLED_UNDER_MIN');
+    assert.equal(cancelRes.payload.rosterStats.teams.length, 0);
 
-    env.sheetsMap['Form Responses 1'].getRange('A2:D2').setValues([
-      [new Date('2026-12-01T15:00:00Z'), 'Sam', '4165558888', 'Sign Up'],
-    ]);
-    env.exports.handleFormSubmit({});
-    env.exports.runWeeklyArchiveAndReset();
+    // 5) Closed window blocks new signups/cancellations while preserving roster display
+    const satClosed = new Date(app.zonedWallClockToEpochMs(2026, 12, 5, 7, 0, 'America/Toronto'));
+    const closedAttempt = app.submitRegistration('SAT_AM', 'p11@example.org', satClosed);
+    assert.equal(closedAttempt.ok, false);
+    assert.equal(closedAttempt.code, 'WINDOW_CLOSED');
+    assert.equal(closedAttempt.payload.rosterStats.activeCount, 9);
 
-    assert.equal(env.sheetsMap['Attendance Archive'].getLastRow(), 2);
-    assert.equal(settings.getRange('B3').getValue(), '2026-12-09 07:30 PM');
-    assert.equal(env.mockForm.title, 'Wednesday Evening Soccer | 2026-12-09 07:30 PM');
-    assert.equal(env.sheetsMap['Live Roster'].getRange('B10').getValue(), '');
-  });
+    // 6) Next cycle rollover after Sat 09:30 archives summary & resets cleanly to 0 active for Dec 12!
+    const satAfterClear = new Date(app.zonedWallClockToEpochMs(2026, 12, 5, 9, 35, 'America/Toronto'));
+    const nextCyclePage = app.getPageData('SAT_AM', 'p1@example.org', satAfterClear);
+    assert.equal(nextCyclePage.sessionMeta.cycleKey, '2026-12-12_SAT_AM');
+    assert.equal(nextCyclePage.sessionMeta.currentState, 'OPEN');
+    assert.equal(nextCyclePage.rosterStats.activeCount, 0);
 
-  it('setupTriggers installs weekly trigger matching configured Event Day and Cleanup Hour', () => {
-    const env = setupEnvironment({
-      existingTriggers: ['handleFormSubmit', 'onEdit', 'unrelatedTrigger'],
-    });
-    env.sheetsMap['Settings'].getRange('B6').setValue('Saturday');
-    env.sheetsMap['Settings'].getRange('B8').setValue(22);
-
-    env.exports.setupTriggers();
-
-    assert.deepEqual(env.deletedTriggers, ['handleFormSubmit', 'onEdit']);
-    assert.equal(env.triggerLog.length, 3);
-    assert.deepEqual(
-      env.triggerLog.map((t) => t.handler),
-      ['handleFormSubmit', 'handleSettingsEdit', 'runWeeklyArchiveAndReset']
-    );
-    assert.equal(env.triggerLog[2].day, 'SATURDAY');
-    assert.equal(env.triggerLog[2].hour, 22);
-  });
-
-  it('handleSettingsEdit auto-computes upcoming Date & Time and realigns trigger when Event Day changes', () => {
-    // Fixed date: Monday 2026-11-30
-    const env = setupEnvironment({
-      fixedDate: new Date('2026-11-30T19:00:00-05:00'),
-    });
-    const settings = env.sheetsMap['Settings'];
-    settings.getRange('B2').setValue('Saturday Morning Soccer');
-    settings.getRange('B6').setValue('Saturday');
-    settings.getRange('B7').setValue('09:00 AM');
-    settings.getRange('B8').setValue(23);
-
-    env.exports.handleSettingsEdit({ range: settings.getRange('B6') });
-
-    assert.equal(settings.getRange('B3').getValue(), '2026-12-05 09:00 AM');
-    assert.equal(env.mockForm.title, 'Saturday Morning Soccer | 2026-12-05 09:00 AM');
-    assert.equal(env.triggerLog[0].day, 'SATURDAY');
-    assert.equal(env.triggerLog[0].hour, 23);
+    const summarySheet = mainSs.getSheetByName('Session_Summary');
+    assert.equal(summarySheet.getLastRow(), 2);
+    assert.equal(summarySheet.getRange(2, 1).getValue(), '2026-12-05_SAT_AM');
+    assert.equal(summarySheet.getRange(2, 6).getValue(), 9);
   });
 });
