@@ -64,9 +64,9 @@ const APP = {
     'Manual_Teams',
   ],
   DEFAULT_SESSIONS: [
-    ['WED_PM', 'Wednesday Evening Pickup', true, 'TBD', 'Wed 19:30', 'Wed 19:30', 'Wed 16:30', 'Wed 17:30', 10, 12, 40, 2, 120],
-    ['SAT_AM', 'Saturday Morning Pickup', true, 'TBD', 'Sat 09:30', 'Sat 09:30', 'Sat 06:30', 'Sat 07:30', 10, 12, 40, 2, 120],
-    ['SUN_AM', 'Sunday Morning Pickup', true, 'TBD', 'Sun 09:30', 'Sun 09:30', 'Sun 06:30', 'Sun 07:30', 10, 12, 40, 2, 120],
+    ['WED_PM', 'Wednesday Evening Pickup', true, 'TBD', 'Wed 19:30', 'Sun 09:30', 'Wed 16:30', 'Wed 17:30', 10, 12, 40, 2, 120],
+    ['SAT_AM', 'Saturday Morning Pickup', true, 'TBD', 'Sat 09:30', 'Wed 19:30', 'Sat 06:30', 'Sat 07:30', 10, 12, 40, 2, 120],
+    ['SUN_AM', 'Sunday Morning Pickup', true, 'TBD', 'Sun 09:30', 'Sat 09:30', 'Sun 06:30', 'Sun 07:30', 10, 12, 40, 2, 120],
     // Example ad-hoc one-time session (disabled by default — edit dates & check Enabled to use).
     ['THU_SPECIAL', 'Thursday Special (Ad-Hoc Example)', false, 'TBD',
       '2026-12-07 09:00', '2026-12-07 09:00', '2026-12-10 17:00', '2026-12-10 18:00', 10, 12, 40, 2, 120],
@@ -179,8 +179,8 @@ function getPageData(sessionCode, optNow) {
     if (!item.win.ok) {
       return err_('SCHEDULE_CONFIG_ERROR', item.win.error);
     }
-    ensureBoardUpToDate_(ss, item, now);
-    return buildPayload_(ss, sessions, item, now);
+    const synced = ensureBoardUpToDate_(ss, item, now);
+    return buildPayload_(ss, sessions, item, now, synced ? synced.regs : null, synced ? synced.manualText : undefined);
   } catch (e) {
     logError_('getPageData', 'SERVER_ERROR', sessionCode, '', e);
     return err_('SERVER_ERROR', 'Unable to load activity data. Please refresh.');
@@ -248,8 +248,9 @@ function rebuildTeams(sessionCode, cycleKey, optNow) {
     if (!item) return err_('SCHEDULE_CONFIG_ERROR', 'Unknown session: ' + sessionCode);
     if (!item.win.ok) return err_('SCHEDULE_CONFIG_ERROR', item.win.error);
     const ck = cycleKey || item.win.cycleKey;
-    const profiles = loadProfiles_();
-    reconcileAndRebuildInternal_(ss, item.rule, item.win, ck, now, profiles.ok ? profiles : null, 'REBUILD');
+    const profiles = loadProfiles_(true);
+    const regs = readRegistrations_(ss);
+    reconcileAndRebuildInternal_(ss, regs, item.rule, item.win, ck, now, profiles.ok ? profiles : null, 'REBUILD');
     return { ok: true, sessionCode: item.rule.sessionCode, cycleKey: ck };
   } finally {
     lock.releaseLock();
@@ -338,43 +339,43 @@ function mutateRegistration_(action, sessionCode, rawEmail, optNow) {
         return r.v.Status === 'ACTIVE';
       });
 
-      if (!existing) {
-        const nextEligibleCount = currentEligible.length + 1;
-        const phaseB = isGenerationEligible_(win, rule, now, nextEligibleCount);
-        const cap = phaseB ? calculateCapacity(nextEligibleCount, rule).capacity : Infinity;
-        const startStatus = !phaseB || currentActive.length < cap ? 'ACTIVE' : 'WAITLIST';
-
-        appendRow_(regs, {
-          Cycle_Key: cycleKey,
-          Session_Code: code,
-          Player_ID: p.playerId,
-          Email: email,
-          Preferred_Name: p.name,
-          Age_Group: p.ageGroup,
-          Skill_Level: p.effectiveSkill,
-          Preferred_Position: p.positions.join(', '),
-          Status: startStatus,
-          First_Submitted_At: nowDate,
-          Queue_Entered_At: startStatus === 'WAITLIST' ? nowDate : '',
-          Updated_At: nowDate,
-        });
-        mutationKind = 'SUBMIT';
-      } else if (existing.v.Status === 'CANCELLED') {
+      if (!existing || existing.v.Status === 'CANCELLED') {
         const nextEligibleCount = currentEligible.length + 1;
         const phaseB = isGenerationEligible_(win, rule, now, nextEligibleCount);
         const cap = phaseB ? calculateCapacity(nextEligibleCount, rule).capacity : Infinity;
         const nextStatus = !phaseB || currentActive.length < cap ? 'ACTIVE' : 'WAITLIST';
+        // Offset new arrival's Queue_Entered_At past any Phase-A excess ACTIVE rows demoted in the same pass
+        const excessActiveCount = phaseB ? Math.max(0, currentActive.length - cap) : 0;
+        const queueDate = nextStatus === 'WAITLIST' ? new Date(now + excessActiveCount + 1) : '';
 
-        setCells_(regs.sheet, existing.rowNum, regs.map, {
-          Player_ID: p.playerId,
-          Preferred_Name: p.name,
-          Age_Group: p.ageGroup,
-          Skill_Level: p.effectiveSkill,
-          Preferred_Position: p.positions.join(', '),
-          Status: nextStatus,
-          Queue_Entered_At: nextStatus === 'WAITLIST' ? nowDate : '',
-          Updated_At: nowDate,
-        });
+        if (!existing) {
+          const newValues = {
+            Cycle_Key: cycleKey,
+            Session_Code: code,
+            Player_ID: p.playerId,
+            Email: email,
+            Preferred_Name: p.name,
+            Age_Group: p.ageGroup,
+            Skill_Level: p.effectiveSkill,
+            Preferred_Position: p.positions.join(', '),
+            Status: nextStatus,
+            First_Submitted_At: nowDate,
+            Queue_Entered_At: queueDate,
+            Updated_At: nowDate,
+          };
+          appendRow_(regs, newValues);
+        } else {
+          updateRegRow_(regs, existing, {
+            Player_ID: p.playerId,
+            Preferred_Name: p.name,
+            Age_Group: p.ageGroup,
+            Skill_Level: p.effectiveSkill,
+            Preferred_Position: p.positions.join(', '),
+            Status: nextStatus,
+            Queue_Entered_At: queueDate,
+            Updated_At: nowDate,
+          });
+        }
         mutationKind = 'SUBMIT';
       } else {
         // Already ACTIVE or WAITLIST: idempotent (§7.6)
@@ -383,7 +384,7 @@ function mutateRegistration_(action, sessionCode, rawEmail, optNow) {
     } else if (action === 'CANCEL') {
       if (existing && (existing.v.Status === 'ACTIVE' || existing.v.Status === 'WAITLIST')) {
         const wasActive = existing.v.Status === 'ACTIVE';
-        setCells_(regs.sheet, existing.rowNum, regs.map, {
+        updateRegRow_(regs, existing, {
           Status: 'CANCELLED',
           Queue_Entered_At: '',
           Updated_At: nowDate,
@@ -393,8 +394,9 @@ function mutateRegistration_(action, sessionCode, rawEmail, optNow) {
     }
 
     let teamStatus = 'OK';
+    let manualText;
     try {
-      reconcileAndRebuildInternal_(ss, rule, win, cycleKey, now, prof.source, mutationKind);
+      manualText = reconcileAndRebuildInternal_(ss, regs, rule, win, cycleKey, now, prof.source, mutationKind);
     } catch (e) {
       teamStatus = 'REBUILD_REQUIRED';
       logError_('mutateRegistration_', 'TEAM_BOARD_ERROR', code, cycleKey, e);
@@ -405,8 +407,8 @@ function mutateRegistration_(action, sessionCode, rawEmail, optNow) {
       action: action,
       registrationStatus: 'SUCCESS',
       teamStatus: teamStatus,
-      regStatus: getRegStatus_(readRegistrations_(ss), cycleKey, code, email),
-      payload: buildPayload_(ss, sessions, item, now),
+      regStatus: getRegStatus_(regs, cycleKey, code, email),
+      payload: buildPayload_(ss, sessions, item, now, regs, manualText),
     };
   } finally {
     lock.releaseLock();
@@ -415,11 +417,11 @@ function mutateRegistration_(action, sessionCode, rawEmail, optNow) {
 
 /**
  * Reconciles ACTIVE / WAITLIST allocations (FIFO promotion on capacity increase or
- * ACTIVE cancellation; excess ACTIVE demotion on capacity decrease) and updates ONLY
- * All_Players and Auto_Teams in Team_Board. Never touches Manual_Teams.
+ * ACTIVE cancellation; excess ACTIVE demotion on capacity decrease) using the already-loaded
+ * `regs` in memory (batching per-row writes) and updates ONLY All_Players and Auto_Teams
+ * in Team_Board. Never touches Manual_Teams. Returns the read-only Manual_Teams string.
  */
-function reconcileAndRebuildInternal_(ss, rule, win, cycleKey, nowMs, profiles, triggerKind) {
-  const regs = readRegistrations_(ss);
+function reconcileAndRebuildInternal_(ss, regs, rule, win, cycleKey, nowMs, profiles, triggerKind) {
   const nowDate = new Date(nowMs);
   const code = rule.sessionCode;
 
@@ -444,8 +446,7 @@ function reconcileAndRebuildInternal_(ss, rule, win, cycleKey, nowMs, profiles, 
         if (String(r.v[k]) !== String(fresh[k])) changed[k] = fresh[k];
       });
       if (Object.keys(changed).length) {
-        setCells_(regs.sheet, r.rowNum, regs.map, changed);
-        Object.assign(r.v, changed);
+        updateRegRow_(regs, r, changed);
       }
     }
     eligibleRows.push(r);
@@ -463,37 +464,32 @@ function reconcileAndRebuildInternal_(ss, rule, win, cycleKey, nowMs, profiles, 
       return r.v.Status === 'WAITLIST';
     });
 
-    // Promote from WAITLIST if ACTIVE < capacity (except when a WAITLIST player alone cancelled,
-    // though in that case ACTIVE is already at capacity unless config increased).
+    // Promote from WAITLIST if ACTIVE < capacity (§8.5, §8.7).
     if (activeRows.length < capInfo.capacity && waitlistRows.length > 0 && triggerKind !== 'CANCEL_WAITLIST') {
       waitlistRows.sort(compareWaitlistFifo_);
       const slots = capInfo.capacity - activeRows.length;
       for (let i = 0; i < Math.min(slots, waitlistRows.length); i++) {
         const w = waitlistRows[i];
-        setCells_(regs.sheet, w.rowNum, regs.map, {
+        updateRegRow_(regs, w, {
           Status: 'ACTIVE',
           Queue_Entered_At: '',
           Updated_At: nowDate,
         });
-        w.v.Status = 'ACTIVE';
-        w.v.Queue_Entered_At = '';
         activeRows.push(w);
       }
     }
 
-    // Demote excess ACTIVE to WAITLIST if ACTIVE > capacity (§8.8).
+    // Demote excess ACTIVE to WAITLIST if ACTIVE > capacity (§8.8), preserving First_Submitted_At order.
     if (activeRows.length > capInfo.capacity) {
       activeRows.sort(compareFirstSubmitted_);
       const excess = activeRows.slice(capInfo.capacity);
       for (let i = 0; i < excess.length; i++) {
         const ex = excess[i];
-        setCells_(regs.sheet, ex.rowNum, regs.map, {
+        updateRegRow_(regs, ex, {
           Status: 'WAITLIST',
-          Queue_Entered_At: nowDate,
+          Queue_Entered_At: new Date(nowMs + i),
           Updated_At: nowDate,
         });
-        ex.v.Status = 'WAITLIST';
-        ex.v.Queue_Entered_At = nowDate;
       }
     }
   }
@@ -513,7 +509,7 @@ function reconcileAndRebuildInternal_(ss, rule, win, cycleKey, nowMs, profiles, 
     .sort(comparePlayerWaitlist_);
 
   const auto = evaluateAutoTeams(finalActive, finalWaitlist, rule, win, nowMs);
-  writeBoardAutoColumns_(
+  return writeBoardAutoColumns_(
     ss,
     cycleKey,
     code,
@@ -526,10 +522,10 @@ function reconcileAndRebuildInternal_(ss, rule, win, cycleKey, nowMs, profiles, 
 // PAYLOAD BUILDER (§11, §14.1)
 // ============================================================================
 
-function buildPayload_(ss, sessions, item, nowMs) {
+function buildPayload_(ss, sessions, item, nowMs, optRegs, optManualText) {
   const rule = item.rule;
   const win = item.win;
-  const regs = readRegistrations_(ss);
+  const regs = optRegs || readRegistrations_(ss);
   const cycleRows = regs.rows.filter(function (r) {
     return r.v.Cycle_Key === win.cycleKey && r.v.Session_Code === rule.sessionCode;
   });
@@ -551,7 +547,7 @@ function buildPayload_(ss, sessions, item, nowMs) {
   const eligibleCount = active.length + waitlist.length;
   const capInfo = calculateCapacity(eligibleCount, rule);
   const auto = evaluateAutoTeams(active, waitlist, rule, win, nowMs);
-  const manualCell = readManualTeams_(ss, win.cycleKey, rule.sessionCode);
+  const manualCell = optManualText !== undefined ? optManualText : readManualTeams_(ss, win.cycleKey, rule.sessionCode);
   const manual = validateManualTeams(manualCell, active, capInfo.teamCount);
 
   const otherSessions = sessions
@@ -730,6 +726,16 @@ function evaluateAutoTeams(activePlayers, waitlistPlayers, rule, win, nowMs) {
   const waitlist = waitlistPlayers || [];
   const eligibleCount = active.length + waitlist.length;
 
+  if (win.state === 'CLOSED' && active.length < rule.minTeamPlayers) {
+    return {
+      status: 'INSUFFICIENT_CLOSED',
+      message: 'Insufficient players. Awaiting administrator decision.',
+      activeCount: active.length,
+      minTeamPlayers: rule.minTeamPlayers,
+      waitlist: waitlist,
+    };
+  }
+
   if (nowMs < win.tGeneration) {
     return {
       status: 'BEFORE_GENERATION_TIME',
@@ -742,11 +748,8 @@ function evaluateAutoTeams(activePlayers, waitlistPlayers, rule, win, nowMs) {
 
   if (active.length < rule.minTeamPlayers) {
     return {
-      status: win.state === 'CLOSED' ? 'INSUFFICIENT_CLOSED' : 'INSUFFICIENT_OPEN',
-      message:
-        win.state === 'CLOSED'
-          ? 'Insufficient players. Awaiting administrator decision.'
-          : 'Insufficient players for automatic team generation',
+      status: 'INSUFFICIENT_OPEN',
+      message: 'Insufficient players for automatic team generation',
       activeCount: active.length,
       minTeamPlayers: rule.minTeamPlayers,
       waitlist: waitlist,
@@ -1274,9 +1277,10 @@ function readRegistrations_(ss) {
   const sheet = ss.getSheetByName(APP.SHEETS.REG);
   const map = headerMap_(sheet);
   const last = sheet.getLastRow();
+  const width = Math.max(sheet.getLastColumn(), APP.REG_HEADERS.length);
   const rows = [];
   if (last >= 2) {
-    const values = sheet.getRange(2, 1, last - 1, Math.max(sheet.getLastColumn(), APP.REG_HEADERS.length)).getValues();
+    const values = sheet.getRange(2, 1, last - 1, width).getValues();
     values.forEach(function (row, i) {
       const v = {};
       APP.REG_HEADERS.forEach(function (h) {
@@ -1286,10 +1290,10 @@ function readRegistrations_(ss) {
       v.Session_Code = String(v.Session_Code || '');
       v.Email = normalizeEmail(v.Email);
       v.Status = String(v.Status || '').trim().toUpperCase();
-      if (v.Cycle_Key) rows.push({ rowNum: i + 2, v: v });
+      if (v.Cycle_Key) rows.push({ rowNum: i + 2, raw: row.slice(), v: v });
     });
   }
-  return { sheet: sheet, map: map, rows: rows };
+  return { sheet: sheet, map: map, width: width, rows: rows };
 }
 
 function toPlayerObj_(r) {
@@ -1338,29 +1342,45 @@ function getRegStatus_(regs, cycleKey, code, email) {
 }
 
 function appendRow_(regs, obj) {
-  const row = APP.REG_HEADERS.map(function () {
-    return '';
+  const width = Math.max(regs.width || 0, APP.REG_HEADERS.length);
+  const raw = [];
+  for (let i = 0; i < width; i++) raw.push('');
+  const v = {};
+  APP.REG_HEADERS.forEach(function (h) {
+    v[h] = obj[h] !== undefined ? obj[h] : '';
+    if (regs.map[h]) raw[regs.map[h] - 1] = v[h];
   });
-  Object.keys(obj).forEach(function (k) {
-    if (regs.map[k]) row[regs.map[k] - 1] = obj[k];
-  });
-  regs.sheet.getRange(Math.max(regs.sheet.getLastRow() + 1, 2), 1, 1, row.length).setValues([row]);
+  v.Cycle_Key = String(v.Cycle_Key || '');
+  v.Session_Code = String(v.Session_Code || '');
+  v.Email = normalizeEmail(v.Email);
+  v.Status = String(v.Status || '').trim().toUpperCase();
+
+  const rowNum = Math.max(regs.sheet.getLastRow() + 1, 2);
+  regs.sheet.getRange(rowNum, 1, 1, width).setValues([raw]);
+  regs.rows.push({ rowNum: rowNum, raw: raw, v: v });
 }
 
-function setCells_(sheet, rowNum, map, obj) {
-  Object.keys(obj).forEach(function (k) {
-    if (map[k]) sheet.getRange(rowNum, map[k]).setValue(obj[k]);
+/** Single-RPC contiguous row write on Registrations (preserves any extra columns). */
+function updateRegRow_(regs, rowEntry, changes) {
+  Object.keys(changes).forEach(function (k) {
+    rowEntry.v[k] = changes[k];
+    if (regs.map[k]) rowEntry.raw[regs.map[k] - 1] = changes[k];
   });
+  rowEntry.v.Status = String(rowEntry.v.Status || '').trim().toUpperCase();
+  regs.sheet.getRange(rowEntry.rowNum, 1, 1, rowEntry.raw.length).setValues([rowEntry.raw]);
 }
 
 function findBoardRow_(sheet, map, cycleKey, code) {
   const last = sheet.getLastRow();
   if (last < 2) return -1;
-  const keys = sheet.getRange(2, map.Cycle_Key, last - 1, 1).getValues();
-  const codes = sheet.getRange(2, map.Session_Code, last - 1, 1).getValues();
+  const minCol = Math.min(map.Cycle_Key, map.Session_Code);
+  const maxCol = Math.max(map.Cycle_Key, map.Session_Code);
+  const span = sheet.getRange(2, minCol, last - 1, maxCol - minCol + 1).getValues();
+  const kIdx = map.Cycle_Key - minCol;
+  const cIdx = map.Session_Code - minCol;
   const hits = [];
-  for (let i = 0; i < keys.length; i++) {
-    if (String(keys[i][0]) === cycleKey && String(codes[i][0]) === code) hits.push(i + 2);
+  for (let i = 0; i < span.length; i++) {
+    if (String(span[i][kIdx]) === cycleKey && String(span[i][cIdx]) === code) hits.push(i + 2);
   }
   if (hits.length > 1) {
     const e = new Error('Duplicate Team_Board rows for ' + cycleKey);
@@ -1370,7 +1390,10 @@ function findBoardRow_(sheet, map, cycleKey, code) {
   return hits.length ? hits[0] : -1;
 }
 
-/** §10.5: Strictly writes ONLY All_Players and Auto_Teams cells (never Manual_Teams). */
+/**
+ * §10.5: Strictly writes ONLY All_Players and Auto_Teams cells (never Manual_Teams).
+ * Also returns the existing read-only Manual_Teams value from that row to avoid re-scanning.
+ */
 function writeBoardAutoColumns_(ss, cycleKey, code, allText, autoText) {
   const sheet = ss.getSheetByName(APP.SHEETS.BOARD);
   const map = headerMap_(sheet);
@@ -1387,6 +1410,7 @@ function writeBoardAutoColumns_(ss, cycleKey, code, allText, autoText) {
   }
   sheet.getRange(row, map.All_Players).setValue(allText);
   sheet.getRange(row, map.Auto_Teams).setValue(autoText);
+  return map.Manual_Teams ? sheet.getRange(row, map.Manual_Teams).getValue() : '';
 }
 
 function readManualTeams_(ss, cycleKey, code) {
@@ -1404,30 +1428,37 @@ function readManualTeams_(ss, cycleKey, code) {
 /** §13.1: Ensure Team_Board row exists and trigger generation if delay just elapsed. */
 function ensureBoardUpToDate_(ss, item, nowMs) {
   const sheet = ss.getSheetByName(APP.SHEETS.BOARD);
-  if (!sheet) return;
+  if (!sheet) return null;
   const map = headerMap_(sheet);
-  if (!map.Cycle_Key) return;
+  if (!map.Cycle_Key) return null;
 
   let needsRebuild = false;
+  let existingRow = -1;
   try {
-    const row = findBoardRow_(sheet, map, item.win.cycleKey, item.rule.sessionCode);
-    if (row === -1) {
+    existingRow = findBoardRow_(sheet, map, item.win.cycleKey, item.rule.sessionCode);
+    if (existingRow === -1) {
       needsRebuild = true;
     } else if (nowMs >= item.win.tGeneration) {
-      const autoText = String(sheet.getRange(row, map.Auto_Teams).getValue() || '');
+      const autoText = String(sheet.getRange(existingRow, map.Auto_Teams).getValue() || '');
       if (autoText.indexOf('starts at') !== -1 || !autoText) needsRebuild = true;
     }
   } catch (e) {
-    return;
+    return null;
   }
-  if (!needsRebuild) return;
+  if (!needsRebuild) {
+    const manualText = map.Manual_Teams && existingRow !== -1 ? sheet.getRange(existingRow, map.Manual_Teams).getValue() : '';
+    return { regs: null, manualText: manualText };
+  }
 
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(3000)) return;
+  if (!lock.tryLock(3000)) return null;
   try {
-    reconcileAndRebuildInternal_(ss, item.rule, item.win, item.win.cycleKey, nowMs, null, 'INIT');
+    const regs = readRegistrations_(ss);
+    const manualText = reconcileAndRebuildInternal_(ss, regs, item.rule, item.win, item.win.cycleKey, nowMs, null, 'INIT');
+    return { regs: regs, manualText: manualText };
   } catch (e) {
     logError_('ensureBoardUpToDate_', 'TEAM_BOARD_ERROR', item.rule.sessionCode, item.win.cycleKey, e);
+    return null;
   } finally {
     lock.releaseLock();
   }
@@ -1445,24 +1476,54 @@ function headerMap_(sheet) {
 }
 
 // ============================================================================
-// PROFILE MASTER (READ-ONLY)
+// PROFILE MASTER (READ-ONLY + 30s SCRIPT CACHE WITH MISS BYPASS)
 // ============================================================================
 
 let profileCache_ = null;
+const PROFILE_CACHE_KEY_ = 'MGSA_PROFILES_V167';
+const PROFILE_CACHE_TTL_SEC_ = 30;
 
-function loadProfiles_() {
-  if (profileCache_) return profileCache_;
+function loadProfiles_(forceFresh) {
+  if (!forceFresh && profileCache_) return profileCache_;
+
+  if (!forceFresh) {
+    try {
+      if (typeof CacheService !== 'undefined' && CacheService.getScriptCache) {
+        const cached = CacheService.getScriptCache().get(PROFILE_CACHE_KEY_);
+        if (cached) {
+          profileCache_ = JSON.parse(cached);
+          return profileCache_;
+        }
+      }
+    } catch (_) {}
+  }
+
   try {
     const book = SpreadsheetApp.openById(APP.PROFILE_SHEET_ID);
     let sheet = null;
-    for (let i = 0; i < APP.PROFILE_SHEET_NAMES.length && !sheet; i++) {
-      sheet = book.getSheetByName(APP.PROFILE_SHEET_NAMES[i]);
+    for (let i = 0; i < APP.PROFILE_SHEET_NAMES.length; i++) {
+      const cand = book.getSheetByName(APP.PROFILE_SHEET_NAMES[i]);
+      if (cand && cand.getLastRow() >= 2) {
+        sheet = cand;
+        break;
+      }
     }
-    sheet = sheet || book.getSheets()[0];
-    const lastRow = sheet.getLastRow();
-    const lastCol = sheet.getLastColumn();
+    if (!sheet) {
+      sheet = book.getSheetByName(APP.PROFILE_SHEET_NAMES[0]) || book.getSheets()[0];
+    }
+    const lastRow = sheet ? sheet.getLastRow() : 0;
+    const lastCol = sheet ? sheet.getLastColumn() : 0;
     const values = lastRow >= 1 && lastCol >= 1 ? sheet.getRange(1, 1, lastRow, lastCol).getValues() : [];
     profileCache_ = Object.assign({ ok: true }, parseProfileRows(values));
+
+    try {
+      if (typeof CacheService !== 'undefined' && CacheService.getScriptCache) {
+        const json = JSON.stringify(profileCache_);
+        if (json.length < 95000) {
+          CacheService.getScriptCache().put(PROFILE_CACHE_KEY_, json, PROFILE_CACHE_TTL_SEC_);
+        }
+      }
+    } catch (_) {}
   } catch (e) {
     logError_('loadProfiles_', 'PROFILE_SOURCE_UNAVAILABLE', '', '', e);
     return { ok: false };
@@ -1471,11 +1532,19 @@ function loadProfiles_() {
 }
 
 function lookupProfile_(email) {
-  const src = loadProfiles_();
+  let src = loadProfiles_(false);
   if (!src.ok) {
     return err_('PROFILE_SOURCE_UNAVAILABLE', 'Player profile source is temporarily unavailable.');
   }
-  const list = src.byEmail[email] || [];
+  let list = src.byEmail[email] || [];
+  // If not found in short-lived cache, immediately re-read live so newly created profiles work on first click!
+  if (!list.length) {
+    src = loadProfiles_(true);
+    if (!src.ok) {
+      return err_('PROFILE_SOURCE_UNAVAILABLE', 'Player profile source is temporarily unavailable.');
+    }
+    list = src.byEmail[email] || [];
+  }
   if (!list.length) {
     return err_('PROFILE_NOT_FOUND', 'No player profile found for this email.');
   }
@@ -1530,6 +1599,11 @@ function createSheet_(ss, name, headers, defaultRows) {
   if (name === APP.SHEETS.BOARD) {
     safe_(function () {
       sheet.getRange('C:E').setWrap(true).setVerticalAlignment('top');
+      sheet.setColumnWidth(1, 160);
+      sheet.setColumnWidth(2, 120);
+      sheet.setColumnWidth(3, 270);
+      sheet.setColumnWidth(4, 290);
+      sheet.setColumnWidth(5, 290);
     });
   }
   if (defaultRows && defaultRows.length) {

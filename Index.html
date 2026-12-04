@@ -201,12 +201,13 @@
         '</div>';
     }
 
-    // Section 3 — Open Registration & Cancellation (§5.5, §7.3, §11.3)
+    // Section 3 — Open Registration & Cancellation (§5.5, §7.3, §11.1, §11.3)
     function renderS3(d) {
       var m = d.sessionMeta, p = state.profile;
       var closed = m.state === 'CLOSED';
       var pending = m.state === 'PENDING';
       var open = m.state === 'OPEN';
+      var controlsUnavailable = !open || state.busy;
       var html = '<div class="tag">Section 3 · Registration</div>';
 
       if (closed) {
@@ -217,23 +218,21 @@
 
       html += '<div class="input-row">' +
         '<input id="email" type="email" placeholder="Enter player email (self, child, or friend)" value="' + esc(state.email) + '"' +
-        (closed || state.busy ? ' disabled' : '') +
-        ' onkeydown="if(event.key===\'Enter\')check()" />' +
-        '<button class="btn btn-line btn-sm" ' + (closed || state.busy ? 'disabled' : '') + ' onclick="clearInput()">Clear</button>' +
+        (controlsUnavailable ? ' disabled' : '') +
+        ' oninput="onEmailInput(this.value)" onkeydown="if(event.key===\'Enter\')check()" />' +
+        '<button class="btn btn-line btn-sm" ' + (controlsUnavailable ? 'disabled' : '') + ' onclick="clearInput()">Clear</button>' +
       '</div>';
 
-      html += '<button class="btn btn-line" ' + (closed || state.busy ? 'disabled' : '') + ' onclick="check()">' +
+      html += '<button class="btn btn-line" ' + (controlsUnavailable ? 'disabled' : '') + ' onclick="check()">' +
         (state.busy && state.busyLabel === 'check' ? 'Checking...' : 'Check Profile') + '</button>';
 
       if (state.msg) html += '<div class="note n-red">' + esc(state.msg) + '</div>';
 
-      if (!closed && p && !p.ok && p.code === 'PROFILE_NOT_FOUND') {
-        html += '<div class="note n-amber">No player profile found for this email. Complete the Profile form first, then tap Re-check.</div>' +
-          '<a class="btn btn-green" href="' + esc(d.profileFormUrl) + '" target="_blank" rel="noopener">Open Player Profile Form ↗</a>' +
-          '<button class="btn btn-line" ' + (state.busy ? 'disabled' : '') + ' onclick="check()">Re-check Profile</button>';
-      } else if (!closed && p && p.ok) {
+      if (open && p && !p.ok && p.code === 'PROFILE_NOT_FOUND') {
+        html += '<div class="note n-amber">No player profile found for this email. Complete the Profile form first, then tap Check Profile again.</div>' +
+          '<a class="btn btn-green" href="' + esc(d.profileFormUrl) + '" target="_blank" rel="noopener">Open Player Profile Form ↗</a>';
+      } else if (open && p && p.ok) {
         var st = p.regStatus;
-        var isRegistered = st === 'ACTIVE' || st === 'WAITLIST';
         var stText = st === 'ACTIVE' ? '✅ ACTIVE'
           : st === 'WAITLIST' ? '⏳ WAITLIST'
           : st === 'CANCELLED' ? 'CANCELLED'
@@ -242,17 +241,39 @@
         html += '<div class="profile"><b>' + esc(p.profile.name) + '</b> · Skill ' + esc(p.profile.skillLevel) +
           ' · ' + esc(p.profile.ageGroup) + ' · ' + esc(p.profile.position) +
           '<div style="margin-top:4px">Current Status: <b>' + stText + '</b></div></div>';
-
-        if (isRegistered) {
-          html += '<button class="btn btn-red" ' + (!open || state.busy ? 'disabled' : '') + ' onclick="act(\'cancel\')">' +
-            (state.busy && state.busyLabel === 'cancel' ? 'Processing...' : 'Cancel') + '</button>';
-        } else {
-          html += '<button class="btn btn-green" ' + (!open || state.busy ? 'disabled' : '') + ' onclick="act(\'submit\')">' +
-            (state.busy && state.busyLabel === 'submit' ? 'Submitting...' : 'Submit') + '</button>';
-        }
       }
 
+      // Always display both Submit and Cancel buttons (§11.1, §11.3)
+      var profileValid = Boolean(open && p && p.ok);
+      var isRegistered = profileValid && (p.regStatus === 'ACTIVE' || p.regStatus === 'WAITLIST');
+      var canSubmit = profileValid && !isRegistered && !state.busy;
+      var canCancel = profileValid && isRegistered && !state.busy;
+
+      html += '<div class="input-row" style="margin-top:8px;">' +
+        '<button class="btn btn-green" style="flex:1;margin-top:0;" ' + (canSubmit ? '' : 'disabled') + ' onclick="act(\'submit\')">' +
+          (state.busy && state.busyLabel === 'submit' ? 'Submitting...' : 'Submit') +
+        '</button>' +
+        '<button class="btn btn-red" style="flex:1;margin-top:0;" ' + (canCancel ? '' : 'disabled') + ' onclick="act(\'cancel\')">' +
+          (state.busy && state.busyLabel === 'cancel' ? 'Processing...' : 'Cancel') +
+        '</button>' +
+      '</div>';
+
       document.getElementById('s3').innerHTML = html;
+    }
+
+    function onEmailInput(val) {
+      state.email = val;
+      var checkedEmail = state.profile && state.profile.email ? state.profile.email : '';
+      if (state.profile && val.trim().toLowerCase() !== checkedEmail) {
+        state.profile = null;
+        state.msg = '';
+        renderS3(state.data);
+        var el = document.getElementById('email');
+        if (el) {
+          el.focus();
+          try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
+        }
+      }
     }
 
     function clearInput() {

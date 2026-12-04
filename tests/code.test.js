@@ -108,6 +108,7 @@ class MockSheet {
     return new MockRange(this, r, c, nr, nc);
   }
   setFrozenRows() { return this; }
+  setColumnWidth() { return this; }
   getProtections() { return []; }
 }
 
@@ -253,6 +254,19 @@ describe('TDD V1.6.7 — Schedule, Cycle_Key, DST & Ad-Hoc One-Time Sessions (AT
     assert.equal(wa.state, 'OPEN');
     assert.equal(wa.cycleKey, '20261207-THU_ADHOC');
   });
+
+  it('opens only the next upcoming weekly session (on Thu night: SAT_AM is OPEN, SUN_AM & WED_PM are PENDING)', () => {
+    const { mainSs } = makeEnv(5);
+    const thuNight = new Date(app.zonedWallClockToEpochMs(2026, 12, 3, 22, 17, 'America/Toronto'));
+    const satPage = app.getPageData('SAT_AM', thuNight);
+    const sunPage = app.getPageData('SUN_AM', thuNight);
+    const wedPage = app.getPageData('WED_PM', thuNight);
+    assert.equal(satPage.sessionMeta.state, 'OPEN');
+    assert.equal(sunPage.sessionMeta.state, 'PENDING');
+    assert.equal(wedPage.sessionMeta.state, 'PENDING');
+    // Default session (no sessionCode) picks SAT_AM
+    assert.equal(app.getPageData('', thuNight).sessionMeta.sessionCode, 'SAT_AM');
+  });
 });
 
 describe('TDD V1.6.7 — Phase A/B, Capacity, FIFO Waitlist, 2 vs 4 Teams & Snake Draft (AT-01..AT-28)', () => {
@@ -264,8 +278,8 @@ describe('TDD V1.6.7 — Phase A/B, Capacity, FIFO Waitlist, 2 vs 4 Teams & Snak
     sched.getRange(3, 10).setValue(6);  // 2 teams = 12 capacity, 4 teams = 24 capacity
     sched.getRange(3, 11).setValue(14); // >= 14 eligible switches to 4 teams
 
-    // Phase A: 30 min after Sat 09:30 open (delay 120m not elapsed yet)
-    const phaseATime = new Date(app.zonedWallClockToEpochMs(2026, 12, 5, 10, 0, 'America/Toronto'));
+    // Phase A: 30 min after Wed 19:30 open (delay 120m not elapsed yet)
+    const phaseATime = new Date(app.zonedWallClockToEpochMs(2026, 12, 2, 20, 0, 'America/Toronto'));
     for (let i = 1; i <= 11; i++) {
       const r = app.submitRegistration('SAT_AM', `p${i}@example.com`, new Date(phaseATime.getTime() + i * 1000));
       assert.equal(r.ok, true);
@@ -275,7 +289,7 @@ describe('TDD V1.6.7 — Phase A/B, Capacity, FIFO Waitlist, 2 vs 4 Teams & Snak
     assert.equal(pageA.autoTeams.status, 'BEFORE_GENERATION_TIME');
 
     // Phase B: 3 hours after open (delay elapsed, 11 >= Min 10, capacity = 2 * 6 = 12)
-    const phaseBTime = new Date(app.zonedWallClockToEpochMs(2026, 12, 5, 12, 30, 'America/Toronto'));
+    const phaseBTime = new Date(app.zonedWallClockToEpochMs(2026, 12, 2, 22, 30, 'America/Toronto'));
     // Player 12 joins -> fills capacity 12 (ACTIVE), triggers 2-team Snake Draft
     const r12 = app.submitRegistration('SAT_AM', 'p12@example.com', phaseBTime);
     assert.equal(r12.ok, true);
@@ -337,7 +351,7 @@ describe('TDD V1.6.7 — Phase A/B, Capacity, FIFO Waitlist, 2 vs 4 Teams & Snak
 describe('TDD V1.6.7 — Manual_Teams Protection, Lock Timeout, Write Failure & Closed Deadline (AT-29..AT-38)', () => {
   it('never overwrites Manual_Teams during automatic rebuilds, preserves registration on Team_Board error, and rejects CLOSED/LOCK_TIMEOUT', () => {
     const { mainSs, setLockAvailable } = makeEnv(12);
-    const tOpen = new Date(app.zonedWallClockToEpochMs(2026, 12, 5, 13, 0, 'America/Toronto'));
+    const tOpen = new Date(app.zonedWallClockToEpochMs(2026, 12, 3, 13, 0, 'America/Toronto'));
 
     for (let i = 1; i <= 10; i++) {
       app.submitRegistration('SAT_AM', `p${i}@example.com`, new Date(tOpen.getTime() + i * 1000));
@@ -382,8 +396,49 @@ describe('TDD V1.6.7 — Manual_Teams Protection, Lock Timeout, Write Failure & 
     board._throwOnWrite = false;
 
     // Submit/Cancel after closing -> REGISTRATION_CLOSED (AT-37, AT-38)
-    const afterClose = new Date(app.zonedWallClockToEpochMs(2026, 12, 12, 7, 0, 'America/Toronto'));
+    const afterClose = new Date(app.zonedWallClockToEpochMs(2026, 12, 5, 7, 0, 'America/Toronto'));
     assert.equal(app.submitRegistration('SAT_AM', 'p12@example.com', afterClose).code, 'REGISTRATION_CLOSED');
     assert.equal(app.cancelRegistration('SAT_AM', 'p1@example.com', afterClose).code, 'REGISTRATION_CLOSED');
+  });
+
+  it('preserves strict FIFO priority for Phase-A excess registrants over new Phase-B arrivals and bypasses CacheService on profile miss', () => {
+    const cacheStore = {};
+    global.CacheService = {
+      getScriptCache: () => ({
+        get: (k) => cacheStore[k] || null,
+        put: (k, v) => { cacheStore[k] = v; },
+      }),
+    };
+
+    const { mainSs, profileSs } = makeEnv(16);
+    const sched = mainSs.getSheetByName('Schedule_Rules');
+    sched.getRange(3, 10).setValue(5); // Players_Per_Team = 5 -> 2 teams = 10 capacity
+
+    // 12 players sign up in Phase A (all ACTIVE, including zack = p12)
+    const phaseA = new Date(app.zonedWallClockToEpochMs(2026, 12, 2, 20, 0, 'America/Toronto'));
+    for (let i = 1; i <= 12; i++) {
+      assert.equal(app.submitRegistration('SAT_AM', `p${i}@example.com`, new Date(phaseA.getTime() + i * 1000)).regStatus, 'ACTIVE');
+    }
+
+    // Add a brand-new 17th player (`aaron@example.com`) directly to Profiles AFTER cache was populated
+    const profSheet = profileSs.getSheetByName('Profiles');
+    profSheet.getRange(profSheet.getLastRow() + 1, 1, 1, 8).setValues([
+      ['PID-17', 'aaron@example.com', 'AaronNew', 'UNDER_30', 3, '', 'MIDFIELD', new Date()],
+    ]);
+    app.resetProfileCacheForTests_(); // Clear in-memory var so it hits CacheService first, misses `aaron`, and refreshes live!
+
+    // Aaron signs up in Phase B (alphabetically before p11/p12, but arrived AFTER Phase A!)
+    const phaseB = new Date(app.zonedWallClockToEpochMs(2026, 12, 3, 12, 0, 'America/Toronto'));
+    const rAaron = app.submitRegistration('SAT_AM', 'aaron@example.com', phaseB);
+    assert.equal(rAaron.ok, true);
+    assert.equal(rAaron.regStatus, 'WAITLIST');
+
+    // Waitlist order must keep p11, p12 (Phase A excess) ahead of AaronNew (Phase B arrival)!
+    assert.deepEqual(
+      rAaron.payload.allPlayers.waitlist.map((w) => w.name),
+      ['Player11', 'Player12', 'AaronNew']
+    );
+
+    delete global.CacheService;
   });
 });
