@@ -206,6 +206,14 @@ describe('TDD V1.6.7 — Profile Lookup, Audit Skill & Duplicates (AT-05..AT-07)
     makeEnv(5, { addDuplicateEmail: true });
     assert.equal(app.checkProfile('unknown@example.com', 'SAT_AM').code, 'PROFILE_NOT_FOUND');
     assert.equal(app.checkProfile('p2@example.com', 'SAT_AM').code, 'PROFILE_DUPLICATE');
+
+    // Autocomplete directory & search exclude duplicates, match name/email, and return empty when no user matches
+    const dir = app.getProfileDirectory(false);
+    assert.equal(dir.ok, true);
+    assert.equal(dir.profiles.some((p) => p.email === 'p2@example.com'), false);
+    assert.equal(app.searchProfiles('player3').matches.length, 1);
+    assert.equal(app.searchProfiles('p4@example').matches[0].name, 'Player4');
+    assert.equal(app.searchProfiles('nonexistent_person').matches.length, 0);
   });
 });
 

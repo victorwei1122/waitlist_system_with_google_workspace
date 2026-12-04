@@ -224,6 +224,43 @@ function checkProfile(rawEmail, sessionCode, optNow) {
   };
 }
 
+/**
+ * Returns lightweight `[{ email, name }]` directory of valid profiles for instant
+ * client-side email/name autocomplete in Section 3 (Open Community Registration §4.3).
+ */
+function getProfileDirectory(forceFresh) {
+  const src = loadProfiles_(Boolean(forceFresh));
+  if (!src.ok) {
+    return err_('PROFILE_SOURCE_UNAVAILABLE', 'Player profile source is temporarily unavailable.');
+  }
+  const items = [];
+  Object.keys(src.byEmail)
+    .sort()
+    .forEach(function (em) {
+      const list = src.byEmail[em];
+      if (list && list.length === 1 && list[0].valid) {
+        items.push({ email: list[0].email, name: list[0].name });
+      }
+    });
+  return { ok: true, profiles: items };
+}
+
+/**
+ * Searches valid profiles by email or preferred name substring (up to 8 matches).
+ */
+function searchProfiles(rawQuery) {
+  const q = String(rawQuery == null ? '' : rawQuery).trim().toLowerCase();
+  const dir = getProfileDirectory(false);
+  if (!dir.ok) return dir;
+  if (!q) return { ok: true, matches: dir.profiles.slice(0, 8) };
+  const matches = dir.profiles
+    .filter(function (p) {
+      return p.email.indexOf(q) !== -1 || p.name.toLowerCase().indexOf(q) !== -1;
+    })
+    .slice(0, 8);
+  return { ok: true, matches: matches };
+}
+
 /** §14.3 Submit */
 function submitRegistration(sessionCode, rawEmail, optNow) {
   return mutateRegistration_('SUBMIT', sessionCode, rawEmail, optNow);
@@ -1776,6 +1813,8 @@ if (typeof module !== 'undefined' && module.exports) {
     setupSystem,
     getPageData,
     checkProfile,
+    getProfileDirectory,
+    searchProfiles,
     submitRegistration,
     cancelRegistration,
     rebuildTeams,
