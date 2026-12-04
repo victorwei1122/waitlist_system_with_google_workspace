@@ -1,34 +1,58 @@
-# MGSA Pickup Soccer — Mobile Registration & Balanced Team Web App
+# MGSA Pickup Soccer — Registration & Balanced Team System
 
-> **Start here for all live URLs & exact system behavior:** **[LINKS_AND_SYSTEM_GUIDE.md](file:///Users/zihanwei/Desktop/projects/waitlist_system_with_google_workspace/LINKS_AND_SYSTEM_GUIDE.md)**
+A zero-cost, mobile-first weekly soccer registration, FIFO waitlist, and skill-balanced team splitting Web App powered by **Google Apps Script (`HtmlService`)** and **Google Sheets**.
 
-A zero-cost, mobile-first weekly soccer registration, waitlist, and multi-factor balanced team system powered by **Google Apps Script Web App (`HtmlService`)** and **Google Sheets**.
+---
 
-## Architecture Highlights
+## Documentation Index
 
-1. **Decoupled Player Database (`Profile_Master` / `Player Database Master`)**:
-   - Players register once via the **Player Profile & Skill Survey** (`Email Address` — any domain allowed, `Preferred Name / WhatsApp Name`, `Age Group` (`40+`), `Skill Level (1–5)`, and `Preferred Position(s)`).
-   - Strict **Profile Gate without Auto-Redirect**: Unregistered emails are blocked from signing up with an inline card linking (`target="_blank"`) to the one-time Profile Survey plus a `"Re-check Now"` button.
-   - Public privacy: Other players' email addresses and raw `Skill_Level` ratings are **never** exposed in public Web App payloads.
+| Document | Purpose |
+| :--- | :--- |
+| **[`ARCHITECTURE.md`](ARCHITECTURE.md)** | High-level visual system architecture (GitHub-native Mermaid diagrams: topology, weekly state machine, transaction sequence, Snake Draft flow, and ER data model). |
+| **[`TDD_V1.6.7.md`](TDD_V1.6.7.md)** | Complete Technical Design Document (V1.6.7 baseline: requirements, business rules, concurrency, user cases, and acceptance criteria AT-01–AT-44). |
+| **[`LINKS_AND_SYSTEM_GUIDE.md`](LINKS_AND_SYSTEM_GUIDE.md)** | Master index of live player-facing URLs, admin-only backend links, and operational rules. |
+| **[`SHEET_LAYOUT.md`](SHEET_LAYOUT.md)** | Worksheet column schemas for `Player Database Master` and `MGSA Pickup Master`. |
+| **[`QUICKSTART_GUIDE.md`](QUICKSTART_GUIDE.md)** | Co-admin deployment and maintenance guide. |
 
-2. **Metadata-Driven Weekly Cycle Engine (`Schedule_Rules`)**:
-   - Single unified system managing `WED_PM` (`Wed 17:30`), `SAT_AM` (`Sat 07:30`), and `SUN_AM` (`Sun 07:30`) via four independent wall-clock rules per session (`Clear_Rule`, `Open_Rule`, `Close_Rule`, `Event_Rule` in `America/Toronto`).
-   - Deterministic `Cycle_Key` (`YYYY-MM-DD_<SESSION_CODE>`) with idempotent rollover (`PENDING` -> `OPEN` -> `CLOSED`), preserving final rosters and teams on screen during the match window (`Close_Rule` -> `Clear_Rule`) before archiving to `Session_Summary` and opening next week's cycle.
+---
 
-3. **Threshold-Linked Multi-Factor Team Optimizer**:
-   - Automatically triggers when Confirmed players `>= Min_Team_Players` (default `10`), dynamically splitting into **2 teams** (`10–27` players) or **4 teams** (`28+` players, ~10–13 per side) via Snake Draft + Deterministic 1-for-1 Swap Optimization across **Skill Level**, **Goalkeepers / Positions**, and **`40+` count**.
-   - Automatically cancels/clears teams (`CANCELLED_UNDER_MIN`) if cancellations drop Confirmed headcount below `Min_Team_Players`.
-   - Configurable `Max_Display_Players` (default `50`) with `Enforce_Waitlist` (`TRUE` for strict FIFO waitlist & auto-promotion, or `FALSE` for display-only cap).
+## High-Level Architecture
 
-## Project Files
+```mermaid
+flowchart LR
+  Player["📱 Mobile / Desktop Browser\n• Tab 1: Sign Up & Roster\n• Tab 2: Admin · Team Split"]
+  Form["📝 Google Form\nPlayer Profile Survey"]
+  WebApp["⚙️ Apps Script Web App\nCode.gs + Index.html\n(ScriptLock + 30s Cache)"]
+  DB[("🗄️ Player Database Master\nProfiles (Read-Only)\nUUID + Skill Audit")]
+  AppSheet[("🗄️ MGSA Pickup Master\n• Schedule_Rules\n• Registrations\n• Team_Board")]
 
-- **[Code.gs](file:///Users/zihanwei/Desktop/projects/waitlist_system_with_google_workspace/Code.gs)** — Apps Script V8 backend (`doGet`, JSON APIs, `Schedule_Rules` cycle engine, `Profile_Master` reader, and multi-factor team optimizer).
-- **[Index.html](file:///Users/zihanwei/Desktop/projects/waitlist_system_with_google_workspace/Index.html)** — Mobile-first 3-section Web App UI (`?session=&email=` + `localStorage` memory + 1-tap WhatsApp/WeChat copy).
-- **[appsscript.json](file:///Users/zihanwei/Desktop/projects/waitlist_system_with_google_workspace/appsscript.json)** — Manifest configured for anonymous mobile Web App access (`ANYONE_ANONYMOUS`, `America/Toronto`).
-- **[SHEET_LAYOUT.md](file:///Users/zihanwei/Desktop/projects/waitlist_system_with_google_workspace/SHEET_LAYOUT.md)** — Schema reference for `Profile_Master`, `App_Config`, `Schedule_Rules`, `Registrations`, `Team_Results`, and `Session_Summary`.
-- **[QUICKSTART_GUIDE.md](file:///Users/zihanwei/Desktop/projects/waitlist_system_with_google_workspace/QUICKSTART_GUIDE.md)** — Co-admin deployment and operation guide.
+  Form -->|"ProfileMaster.gs\nBatch Upsert"| DB
+  Player <-->|"google.script.run"| WebApp
+  WebApp -.->|"Read-Only"| DB
+  WebApp <-->|"Locked Read/Write\n(Manual_Teams Protected)"| AppSheet
+```
 
-## Local Unit Tests
+*(See **[`ARCHITECTURE.md`](ARCHITECTURE.md)** for detailed lifecycle, sequence, Snake Draft, and ER diagrams.)*
+
+---
+
+## Key Capabilities (TDD V1.6.7)
+
+1. **Independent Player Profiles (`Player Database Master`)**:
+   - One-time registration (`Email`, `Preferred Name / WhatsApp Name`, `Age Group`, `Skill Level 1–5`, `Preferred Position`) with permanent UUID `Player_ID` and admin-overrideable `Skill_Level_Audit`.
+   - Open community model: self, parent/child, and friend registrations supported with `localStorage` saved emails and instant 0ms name/email autocomplete.
+2. **Sequential Weekly & Ad-Hoc Schedule (`Schedule_Rules`)**:
+   - Dynamically calculates `Cycle_Key` (`YYYYMMDD-SESSION_CODE`) and `PENDING` / `OPEN` / `CLOSED` windows in `America/Toronto` (DST-safe) with zero background triggers required.
+   - Each weekly match opens right after the previous match finishes (`Wed 5:30 PM` → `Sat 7:30 AM` → `Sun 7:30 AM`), plus one-time date support for ad-hoc games.
+3. **Two-Phase Capacity, FIFO Waitlist & Protected Manual Teams**:
+   - **Phase A** (before `T_open + Delay` or `< Min_Team_Players`): uncapped `ACTIVE` collection.
+   - **Phase B**: dynamically switches between **2 teams** (`< 40` players) and **4 teams** (`>= 40` players), enforces `Capacity = Team_Count × Players_Per_Team`, manages strict FIFO `WAITLIST` auto-promotion, and drafts balanced teams while **never** overwriting administrator `Manual_Teams`.
+
+---
+
+## Local Automated Tests
+
+Run the acceptance test suite locally with Node.js (zero external dependencies):
 
 ```bash
 node --test tests/code.test.js
