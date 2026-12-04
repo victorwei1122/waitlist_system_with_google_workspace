@@ -2,1012 +2,311 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>MGSA Pickup Soccer</title>
   <style>
     :root {
-      --bg: #f4f6f9;
-      --card: #ffffff;
-      --text: #1f2937;
-      --muted: #6b7280;
-      --border: #e5e7eb;
-      --primary: #15803d;
-      --primary-hover: #166534;
-      --primary-soft: #dcfce7;
-      --blue: #1d4ed8;
-      --blue-soft: #dbeafe;
-      --amber: #b45309;
-      --amber-soft: #fef3c7;
-      --danger: #b91c1c;
-      --danger-soft: #fee2e2;
-      --radius: 14px;
+      --bg: #f4f6f9; --card: #fff; --text: #1f2937; --muted: #6b7280; --border: #e5e7eb;
+      --green: #15803d; --green-soft: #dcfce7; --amber: #92400e; --amber-soft: #fef3c7;
+      --red: #b91c1c; --red-soft: #fee2e2; --blue: #1d4ed8; --blue-soft: #dbeafe;
     }
-
-    * {
-      box-sizing: border-box;
-    }
-
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.45;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    .container {
-      max-width: 680px;
-      margin: 0 auto;
-      padding: 14px 14px 42px;
-    }
-
-    .brand-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 12px;
-      padding: 0 2px;
-    }
-
-    .brand-title {
-      font-size: 1.05rem;
-      font-weight: 800;
-      letter-spacing: -0.01em;
-      color: #111827;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .refresh-btn {
-      background: transparent;
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 5px 11px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      color: var(--muted);
-      cursor: pointer;
-    }
-
-    .session-tabs {
-      display: flex;
-      gap: 8px;
-      overflow-x: auto;
-      padding-bottom: 4px;
-      margin-bottom: 12px;
-    }
-
-    .session-tab {
-      flex: 1 1 auto;
-      min-width: 110px;
-      background: var(--card);
-      border: 1.5px solid var(--border);
-      border-radius: 11px;
-      padding: 9px 10px;
-      text-align: center;
-      font-size: 0.82rem;
-      font-weight: 700;
-      color: var(--muted);
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-
-    .session-tab.active {
-      border-color: var(--primary);
-      background: var(--primary-soft);
-      color: var(--primary-hover);
-    }
-
-    .session-tab .dot {
-      display: inline-block;
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      margin-right: 5px;
-      vertical-align: middle;
-      background: #9ca3af;
-    }
-
-    .session-tab .dot.open {
-      background: #16a34a;
-    }
-
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 16px;
-      margin-bottom: 14px;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-    }
-
-    .section-tag {
-      font-size: 0.72rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--muted);
-      margin-bottom: 6px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .session-heading {
-      font-size: 1.25rem;
-      font-weight: 800;
-      margin: 0 0 10px;
-      color: #111827;
-    }
-
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-size: 0.75rem;
-      font-weight: 700;
-    }
-
-    .badge-open {
-      background: var(--primary-soft);
-      color: var(--primary-hover);
-    }
-
-    .badge-pending {
-      background: var(--amber-soft);
-      color: var(--amber);
-    }
-
-    .badge-closed {
-      background: var(--danger-soft);
-      color: var(--danger);
-    }
-
-    .meta-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 8px;
-      font-size: 0.92rem;
-    }
-
-    .meta-row {
-      display: flex;
-      align-items: baseline;
-      gap: 8px;
-    }
-
-    .meta-label {
-      font-weight: 600;
-      color: var(--muted);
-      min-width: 82px;
-      font-size: 0.84rem;
-    }
-
-    .meta-val {
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    .stats-header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-
-    .count-pill {
-      font-size: 1.05rem;
-      font-weight: 800;
-      color: #111827;
-    }
-
-    .count-sub {
-      font-size: 0.82rem;
-      color: var(--muted);
-      font-weight: 500;
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      border: none;
-      border-radius: 10px;
-      padding: 11px 16px;
-      font-size: 0.95rem;
-      font-weight: 700;
-      cursor: pointer;
-      text-decoration: none;
-      transition: opacity 0.15s ease, transform 0.05s ease;
-    }
-
-    .btn:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
-
-    .btn-full {
-      width: 100%;
-    }
-
-    .btn-primary {
-      background: var(--primary);
-      color: #ffffff;
-    }
-
-    .btn-danger {
-      background: var(--danger);
-      color: #ffffff;
-    }
-
-    .btn-outline {
-      background: #ffffff;
-      color: var(--text);
-      border: 1px solid var(--border);
-    }
-
-    .btn-sm {
-      padding: 6px 11px;
-      font-size: 0.78rem;
-      border-radius: 8px;
-    }
-
-    .teams-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 10px;
-      margin-top: 10px;
-    }
-
-    .team-box {
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      padding: 11px 12px;
-      background: #fafafa;
-    }
-
-    .team-box-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-weight: 800;
-      font-size: 0.92rem;
-      padding-bottom: 6px;
-      margin-bottom: 7px;
-      border-bottom: 1px solid var(--border);
-      color: #111827;
-    }
-
-    .player-list {
-      list-style: none;
-      padding: 0;
-      margin: 0;
-      font-size: 0.88rem;
-    }
-
-    .player-list li {
-      padding: 3px 0;
-      display: flex;
-      justify-content: space-between;
-      gap: 6px;
-    }
-
-    .notice-box {
-      border-radius: 10px;
-      padding: 11px 13px;
-      font-size: 0.86rem;
-      margin-bottom: 10px;
-    }
-
-    .notice-amber {
-      background: var(--amber-soft);
-      color: #92400e;
-      border: 1px solid #fde68a;
-    }
-
-    .notice-blue {
-      background: var(--blue-soft);
-      color: #1e40af;
-      border: 1px solid #bfdbfe;
-    }
-
-    .notice-danger {
-      background: var(--danger-soft);
-      color: #991b1b;
-      border: 1px solid #fecaca;
-    }
-
-    .input-group {
-      display: flex;
-      gap: 8px;
-      margin-top: 8px;
-      margin-bottom: 10px;
-    }
-
-    .email-input {
-      flex: 1;
-      padding: 11px 12px;
-      font-size: 0.95rem;
-      border: 1.5px solid var(--border);
-      border-radius: 10px;
-      outline: none;
-    }
-
-    .email-input:focus {
-      border-color: var(--primary);
-    }
-
-    .memory-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      background: #f9fafb;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 9px 12px;
-      margin-bottom: 10px;
-      font-size: 0.85rem;
-    }
-
-    .share-link-box {
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px dashed var(--border);
-      font-size: 0.8rem;
-      color: var(--muted);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .toast {
-      position: fixed;
-      bottom: 18px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: #111827;
-      color: #ffffff;
-      padding: 9px 16px;
-      border-radius: 999px;
-      font-size: 0.84rem;
-      font-weight: 600;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.2s ease;
-      z-index: 50;
-    }
-
-    .toast.show {
-      opacity: 0.96;
-    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.45; }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 14px 14px 40px; }
+    .brand { font-weight: 800; font-size: 1.05rem; margin: 0 2px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .brand-actions { display: flex; gap: 6px; }
+    .pill-btn { background: none; border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; font-size: .78rem; cursor: pointer; color: var(--muted); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+    .tag { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 6px; }
+    h1 { font-size: 1.3rem; margin: 0 0 8px; }
+    .row { display: flex; gap: 8px; font-size: .93rem; margin: 4px 0; }
+    .row b { min-width: 78px; color: var(--muted); font-weight: 600; }
+    .others { margin-top: 10px; font-size: .82rem; color: var(--muted); }
+    .others button { background: none; border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px;
+      margin: 4px 4px 0 0; font-size: .8rem; cursor: pointer; color: var(--text); }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .75rem; font-weight: 700; }
+    .b-open { background: var(--green-soft); color: var(--green); }
+    .b-pending { background: var(--amber-soft); color: var(--amber); }
+    .b-closed { background: var(--red-soft); color: var(--red); }
+    .stats { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 12px; font-size: .84rem; }
+    .stat-chip { background: #f3f4f6; border-radius: 8px; padding: 4px 9px; font-weight: 600; }
+    .cols { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 760px) { .cols { grid-template-columns: 1fr 1fr 1fr; } }
+    .col { border: 1px solid var(--border); border-radius: 11px; padding: 10px 12px; background: #fafafa; }
+    .col h3 { margin: 0 0 8px; font-size: .9rem; }
+    .sub-h { font-size: .78rem; font-weight: 700; text-transform: uppercase; color: var(--muted); margin: 10px 0 4px; }
+    .team { margin-bottom: 10px; }
+    .team-h { display: flex; justify-content: space-between; font-weight: 700; font-size: .85rem;
+      border-bottom: 1px solid var(--border); padding-bottom: 4px; margin-bottom: 4px; }
+    ol { margin: 0; padding-left: 20px; font-size: .88rem; }
+    .wl-tag { display: inline-block; font-size: .7rem; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--amber-soft); color: var(--amber); margin-left: 5px; }
+    .note { border-radius: 10px; padding: 9px 11px; font-size: .84rem; margin: 6px 0; }
+    .n-amber { background: var(--amber-soft); color: var(--amber); }
+    .n-red { background: var(--red-soft); color: var(--red); }
+    .n-muted { background: #f3f4f6; color: var(--muted); }
+    pre { white-space: pre-wrap; font-size: .8rem; margin: 6px 0 0; font-family: inherit; }
+    .input-row { display: flex; gap: 6px; }
+    input { flex: 1; padding: 11px 12px; font-size: .95rem; border: 1.5px solid var(--border); border-radius: 10px; }
+    input:disabled { background: #f3f4f6; color: var(--muted); }
+    .btn { display: inline-block; width: 100%; border: none; border-radius: 10px; padding: 11px 14px; font-size: .95rem;
+      font-weight: 700; cursor: pointer; text-align: center; text-decoration: none; margin-top: 8px; }
+    .btn-sm { width: auto; margin-top: 0; padding: 0 12px; font-size: .84rem; }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn-line { background: #fff; color: var(--text); border: 1px solid var(--border); }
+    .profile { background: #f9fafb; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: .88rem; margin-top: 10px; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <div class="brand-bar">
-      <div class="brand-title">⚽ MGSA Pickup Soccer</div>
-      <button type="button" class="refresh-btn" id="btnRefresh" onclick="refreshCurrentSession()">↻ Refresh</button>
+  <div class="wrap">
+    <div class="brand">
+      <span>⚽ MGSA Pickup Soccer</span>
+      <div class="brand-actions">
+        <button class="pill-btn" onclick="swapOrder()">⇅ Swap Sections</button>
+        <button class="pill-btn" onclick="reload()">↻ Refresh</button>
+      </div>
     </div>
-
-    <!-- Session Switcher (Wed / Sat / Sun) -->
-    <div class="session-tabs" id="sessionTabs"></div>
-
-    <!-- SECTION 1: Event Time, Venue & Window Status -->
-    <section class="card" id="section1">
-      <div class="section-tag">
-        <span>Section 1 · Match Info</span>
-        <span id="stateBadge"></span>
-      </div>
-      <h1 class="session-heading" id="sessionTitle">Loading...</h1>
-      <div class="meta-grid">
-        <div class="meta-row">
-          <span class="meta-label">Kickoff</span>
-          <span class="meta-val" id="eventTime">—</span>
-        </div>
-        <div class="meta-row">
-          <span class="meta-label">Location</span>
-          <span class="meta-val" id="eventLocation">—</span>
-        </div>
-        <div class="meta-row">
-          <span class="meta-label">Deadline</span>
-          <span class="meta-val" id="closeTime">—</span>
-        </div>
-      </div>
-    </section>
-
-    <!-- SECTION 2: Live Headcount & Balanced Teams -->
-    <section class="card" id="section2">
-      <div class="section-tag">
-        <span>Section 2 · Live Roster &amp; Teams</span>
-        <button type="button" class="btn btn-outline btn-sm" onclick="copyWhatsAppBlock()">📋 Copy for WhatsApp</button>
-      </div>
-      <div class="stats-header">
-        <div>
-          <div class="count-pill" id="headcountMain">0 Signed Up</div>
-          <div class="count-sub" id="headcountSub">Min 10 for balanced teams</div>
-        </div>
-      </div>
-      <div id="teamsContainer"></div>
-      <div id="waitlistContainer"></div>
-    </section>
-
-    <!-- SECTION 3: Email Verification & Sign-Up / Cancel -->
-    <section class="card" id="section3">
-      <div class="section-tag">
-        <span>Section 3 · Sign Up / Manage Spot</span>
-      </div>
-      <div id="actionContainer"></div>
-    </section>
+    <div id="error"></div>
+    <section class="card" id="s1"></section>
+    <div id="lower">
+      <section class="card" id="s2"></section>
+      <section class="card" id="s3"></section>
+    </div>
   </div>
 
-  <div class="toast" id="toast"></div>
-
   <script>
-    const STORAGE_EMAIL_KEY = 'mgsa_player_email';
-    const INITIAL_DATA = <?!= initialPayloadJson ?>;
-
-    let appState = {
-      data: INITIAL_DATA,
-      currentSession: INITIAL_DATA && INITIAL_DATA.sessionMeta ? INITIAL_DATA.sessionMeta.sessionCode : '',
+    var STORE_KEY = 'mgsa_email';
+    var state = {
+      data: <?!= initialPayloadJson ?>,
       email: '',
-      expandedInput: false,
+      profile: null,
       busy: false,
-      checkedProfile: null,
-      errorMsg: '',
+      busyLabel: '',
+      msg: '',
+      swapped: false
     };
+    try { state.email = localStorage.getItem(STORE_KEY) || ''; } catch (e) {}
 
-    function escapeHtml(str) {
-      return String(str == null ? '' : str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+    function code() { return state.data && state.data.sessionMeta ? state.data.sessionMeta.sessionCode : ''; }
+
+    function swapOrder() {
+      state.swapped = !state.swapped;
+      var lower = document.getElementById('lower');
+      var s2 = document.getElementById('s2');
+      var s3 = document.getElementById('s3');
+      if (state.swapped) lower.insertBefore(s3, s2);
+      else lower.insertBefore(s2, s3);
     }
 
-    function showToast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.classList.add('show');
-      setTimeout(function () {
-        el.classList.remove('show');
-      }, 2400);
-    }
-
-    function isValidEmailClient(email) {
-      return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email || '').trim().toLowerCase());
-    }
-
-    function initApp() {
-      // Priority: 1) server-injected userStatus from ?email= query param, 2) localStorage
-      let detectedEmail = '';
-      if (appState.data && appState.data.userStatus && appState.data.userStatus.email) {
-        detectedEmail = appState.data.userStatus.email;
-      } else {
-        try {
-          const urlParams = new URLSearchParams(window.location.search);
-          const qEmail = (urlParams.get('email') || '').trim().toLowerCase();
-          const stored = (localStorage.getItem(STORAGE_EMAIL_KEY) || '').trim().toLowerCase();
-          detectedEmail = qEmail || stored;
-        } catch (_) {}
-      }
-
-      if (detectedEmail && isValidEmailClient(detectedEmail)) {
-        appState.email = detectedEmail;
-        if (appState.data && appState.data.userStatus && appState.data.userStatus.email === detectedEmail) {
-          appState.checkedProfile = appState.data.userStatus;
-          if (appState.checkedProfile.profileExists) {
-            saveEmailLocal(detectedEmail);
-          }
-        } else {
-          // Verify remembered localStorage email silently against backend
-          renderAll();
-          verifyEmailWithBackend(detectedEmail, true);
-          return;
-        }
-      }
-
-      renderAll();
-    }
-
-    function saveEmailLocal(email) {
-      try {
-        localStorage.setItem(STORAGE_EMAIL_KEY, email);
-      } catch (_) {}
-    }
-
-    function clearEmailLocal() {
-      try {
-        localStorage.removeItem(STORAGE_EMAIL_KEY);
-      } catch (_) {}
-    }
-
-    function renderAll() {
-      if (!appState.data || !appState.data.ok) {
-        document.getElementById('sessionTitle').textContent =
-          (appState.data && appState.data.error) || 'Unable to load session data.';
+    function render() {
+      var d = state.data;
+      if (!d || !d.ok) {
+        document.getElementById('error').innerHTML =
+          '<div class="card"><div class="note n-amber">' + esc((d && d.error) || 'Unable to load.') + '</div></div>';
+        ['s1', 's2', 's3'].forEach(function (id) { document.getElementById(id).style.display = 'none'; });
         return;
       }
-      renderTabs();
-      renderSection1();
-      renderSection2();
-      renderSection3();
+      document.getElementById('error').innerHTML = '';
+      ['s1', 's2', 's3'].forEach(function (id) { document.getElementById(id).style.display = ''; });
+      renderS1(d);
+      renderS2(d);
+      renderS3(d);
     }
 
-    function renderTabs() {
-      const container = document.getElementById('sessionTabs');
-      const sessions = appState.data.allSessions || [];
-      container.innerHTML = sessions
-        .map(function (s) {
-          const isActive = s.sessionCode === appState.currentSession;
-          const dotClass = s.state === 'OPEN' ? 'dot open' : 'dot';
-          const shortLabel = s.sessionTitle.replace(/\s+Pickup$/i, '').replace(/\s+Soccer$/i, '');
-          return (
-            '<button type="button" class="session-tab ' +
-            (isActive ? 'active' : '') +
-            '" onclick="switchSession(\'' +
-            escapeHtml(s.sessionCode) +
-            '\')">' +
-            '<span class="' +
-            dotClass +
-            '"></span>' +
-            escapeHtml(shortLabel) +
-            '</button>'
-          );
-        })
-        .join('');
+    // Section 1 — Activity Information ONLY (§11.1: Title, Event Time, Location)
+    function renderS1(d) {
+      var m = d.sessionMeta;
+      var others = '';
+      if (d.otherSessions && d.otherSessions.length) {
+        others = '<div class="others">Other activities: ' + d.otherSessions.map(function (o) {
+          return '<button onclick="switchTo(\'' + esc(o.sessionCode) + '\')">' + esc(o.sessionTitle) + ' · ' + esc(o.eventDisplay) + '</button>';
+        }).join('') + '</div>';
+      }
+      document.getElementById('s1').innerHTML =
+        '<div class="tag">Section 1 · Activity Information</div>' +
+        '<h1>' + esc(m.sessionTitle) + '</h1>' +
+        '<div class="row"><b>Event Time</b><span>' + esc(m.eventDisplay) + '</span></div>' +
+        '<div class="row"><b>Location</b><span>' + esc(m.location) + '</span></div>' +
+        others;
     }
 
-    function renderSection1() {
-      const meta = appState.data.sessionMeta;
-      document.getElementById('sessionTitle').textContent = meta.sessionTitle;
-      document.getElementById('eventTime').textContent = meta.eventTimeDisplay;
-      document.getElementById('eventLocation').textContent = meta.location || 'TBD';
-      document.getElementById('closeTime').textContent = meta.closeTimeDisplay;
-
-      const badgeEl = document.getElementById('stateBadge');
-      if (meta.currentState === 'OPEN') {
-        badgeEl.innerHTML = '<span class="badge badge-open">● OPEN</span>';
-      } else if (meta.currentState === 'PENDING') {
-        badgeEl.innerHTML = '<span class="badge badge-pending">⏳ OPENS ' + escapeHtml(meta.openTimeDisplay) + '</span>';
-      } else {
-        badgeEl.innerHTML = '<span class="badge badge-closed">🔒 CLOSED</span>';
-      }
+    function teamBox(t) {
+      return '<div class="team"><div class="team-h"><span>' + esc(t.name) + '</span><span>' +
+        t.count + ' · Skill ' + t.skillTotal + '</span></div><ol>' +
+        t.players.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ol></div>';
     }
 
-    function renderSection2() {
-      const stats = appState.data.rosterStats;
-      const capLabel = stats.enforceWaitlist
-        ? 'Cap ' + stats.maxDisplayPlayers
-        : 'Ref max ' + stats.maxDisplayPlayers;
+    // Section 2 — Registration Status & Teams (§11.1)
+    function renderS2(d) {
+      var m = d.sessionMeta, r = d.rosterStats;
+      var badge = m.state === 'OPEN' ? '<span class="badge b-open">● OPEN</span>'
+        : m.state === 'PENDING' ? '<span class="badge b-pending">PENDING · Opens ' + esc(m.openDisplay) + '</span>'
+        : '<span class="badge b-closed">CLOSED · Registration Closed</span>';
 
-      document.getElementById('headcountMain').textContent =
-        'Signed Up: ' + stats.activeCount + ' / ' + stats.maxDisplayPlayers;
-      document.getElementById('headcountSub').textContent =
-        'Teams auto-form at ' +
-        stats.minTeamPlayers +
-        '+ players · ' +
-        capLabel +
-        (stats.waitlistCount > 0 ? ' · Waitlist: ' + stats.waitlistCount : '');
-
-      const teamsEl = document.getElementById('teamsContainer');
-      if (stats.teamStatus === 'GROUPED' && stats.teams && stats.teams.length > 0) {
-        teamsEl.innerHTML =
-          '<div class="teams-grid">' +
-          stats.teams
-            .map(function (team) {
-              const items = team.players
-                .map(function (p) {
-                  return (
-                    '<li><span>' +
-                    escapeHtml(p.order + '. ' + p.name) +
-                    '</span></li>'
-                  );
-                })
-                .join('');
-              return (
-                '<div class="team-box">' +
-                '<div class="team-box-header"><span>' +
-                escapeHtml(team.name) +
-                '</span><span>' +
-                escapeHtml(team.count + ' players') +
-                '</span></div>' +
-                '<ul class="player-list">' +
-                items +
-                '</ul></div>'
-              );
-            })
-            .join('') +
-          '</div>';
+      // Column 1: All Players (ACTIVE + WAITLIST visually distinct)
+      var allHtml = '';
+      if (d.allPlayers.active.length) {
+        allHtml += '<div class="sub-h">ACTIVE (' + d.allPlayers.active.length + ')</div><ol>' +
+          d.allPlayers.active.map(function (p) { return '<li>' + esc(p.name) + '</li>'; }).join('') + '</ol>';
       } else {
-        const reason =
-          stats.teamStatus === 'CANCELLED_UNDER_MIN'
-            ? 'Under ' + stats.minTeamPlayers + ' players — previous team split cancelled until headcount reaches ' + stats.minTeamPlayers + '.'
-            : 'Under ' + stats.minTeamPlayers + ' players (' + stats.activeCount + '/' + stats.minTeamPlayers + ') — balanced teams will appear automatically once ' + stats.minTeamPlayers + ' players sign up.';
-
-        let rosterHtml = '<div class="notice-box notice-amber">' + escapeHtml(reason) + '</div>';
-        if (stats.confirmedPlayers && stats.confirmedPlayers.length > 0) {
-          rosterHtml +=
-            '<div class="team-box"><div class="team-box-header"><span>Confirmed Sign-Ups</span><span>' +
-            stats.confirmedPlayers.length +
-            '</span></div><ul class="player-list">' +
-            stats.confirmedPlayers
-              .map(function (p) {
-                return '<li><span>' + escapeHtml(p.order + '. ' + p.name) + '</span></li>';
-              })
-              .join('') +
-            '</ul></div>';
-        }
-        teamsEl.innerHTML = rosterHtml;
+        allHtml += '<div class="note n-muted">No ACTIVE players yet.</div>';
+      }
+      if (d.allPlayers.waitlist.length) {
+        allHtml += '<div class="sub-h">WAITLIST (' + d.allPlayers.waitlist.length + ')</div><ol>' +
+          d.allPlayers.waitlist.map(function (p) { return '<li>' + esc(p.name) + '<span class="wl-tag">WAITLIST</span></li>'; }).join('') + '</ol>';
       }
 
-      const wlEl = document.getElementById('waitlistContainer');
-      if (stats.waitlistPlayers && stats.waitlistPlayers.length > 0) {
-        wlEl.innerHTML =
-          '<div class="team-box" style="margin-top:10px;background:#fffbeb;">' +
-          '<div class="team-box-header"><span>⏳ FIFO Waitlist (Auto-Promotes)</span><span>' +
-          stats.waitlistPlayers.length +
-          ' waiting</span></div><ul class="player-list">' +
-          stats.waitlistPlayers
-            .map(function (w) {
-              return '<li><span>#' + escapeHtml(w.order + ' ' + w.name) + '</span></li>';
-            })
-            .join('') +
-          '</ul></div>';
+      // Column 2: Auto Teams (Team A/B or A/B/C/D + separate FIFO Waiting List)
+      var a = d.autoTeams, autoHtml = '';
+      if (a.status === 'GROUPED') {
+        autoHtml += a.teams.map(teamBox).join('');
       } else {
-        wlEl.innerHTML = '';
+        autoHtml += '<div class="note n-amber">' + esc(a.message) + '</div>';
       }
-    }
-
-    function renderSection3() {
-      const container = document.getElementById('actionContainer');
-      const meta = appState.data.sessionMeta;
-      const isWindowOpen = meta.currentState === 'OPEN';
-
-      let windowBanner = '';
-      if (meta.currentState === 'PENDING') {
-        windowBanner =
-          '<div class="notice-box notice-amber">Sign-up opens on <strong>' +
-          escapeHtml(meta.openTimeDisplay) +
-          '</strong>.</div>';
-      } else if (meta.currentState === 'CLOSED') {
-        windowBanner =
-          '<div class="notice-box notice-danger">Sign-up closed at <strong>' +
-          escapeHtml(meta.closeTimeDisplay) +
-          '</strong>. Final roster and teams remain visible above until next cycle (' +
-          escapeHtml(meta.clearTimeDisplay) +
-          ').</div>';
+      if (a.waitlist && a.waitlist.length) {
+        autoHtml += '<div class="sub-h">Waiting List (FIFO)</div><ol>' +
+          a.waitlist.map(function (p) { return '<li>' + esc(p.name) + '</li>'; }).join('') + '</ol>';
       }
 
-      const errorHtml = appState.errorMsg
-        ? '<div class="notice-box notice-danger">' + escapeHtml(appState.errorMsg) + '</div>'
-        : '';
-
-      // Case 1: Initial collapsed state when no verified profile yet and user hasn't opened input
-      if (!appState.checkedProfile && !appState.expandedInput) {
-        const savedHint = appState.email
-          ? '<div class="memory-bar"><span>Remembered: <strong>' +
-            escapeHtml(appState.email) +
-            '</strong></span><button type="button" class="btn btn-outline btn-sm" onclick="switchEmailPrompt()">Switch Email</button></div>'
-          : '';
-        container.innerHTML =
-          windowBanner +
-          errorHtml +
-          savedHint +
-          '<button type="button" class="btn btn-primary btn-full" ' +
-          (appState.busy ? 'disabled' : '') +
-          ' onclick="openSignupBox()">' +
-          (appState.busy ? 'Checking...' : 'Sign Up / Manage My Spot') +
-          '</button>';
-        return;
-      }
-
-      // Case 2: Email input & Check button
-      if (!appState.checkedProfile) {
-        container.innerHTML =
-          windowBanner +
-          errorHtml +
-          '<label for="emailInput" style="font-size:0.85rem;font-weight:700;display:block;">Enter your email address</label>' +
-          '<div class="input-group">' +
-          '<input id="emailInput" type="email" class="email-input" placeholder="you@example.com" value="' +
-          escapeHtml(appState.email) +
-          '" onkeydown="if(event.key===\'Enter\'){onVerifyClick();}" />' +
-          '<button type="button" class="btn btn-primary" ' +
-          (appState.busy ? 'disabled' : '') +
-          ' onclick="onVerifyClick()">' +
-          (appState.busy ? 'Checking...' : 'Verify') +
-          '</button></div>' +
-          '<div style="font-size:0.78rem;color:var(--muted);">Use the same email address registered in your one-time Player Profile.</div>';
-        return;
-      }
-
-      // Case 3: Checked Gmail, but Profile does NOT exist -> Hard Gate WITHOUT auto-redirect!
-      const prof = appState.checkedProfile;
-      if (!prof.profileExists) {
-        const formUrl = appState.data.profileFormUrl || '#';
-        container.innerHTML =
-          windowBanner +
-          errorHtml +
-          '<div class="memory-bar"><span>Email: <strong>' +
-          escapeHtml(prof.email) +
-          '</strong></span><button type="button" class="btn btn-outline btn-sm" onclick="switchEmailPrompt()">Change Email</button></div>' +
-          '<div class="notice-box notice-amber">' +
-          '<strong>One-Time Skill Profile Required</strong><br/>' +
-          'We couldn\'t find a player profile for <strong>' +
-          escapeHtml(prof.email) +
-          '</strong>. Please complete the one-time skill survey first (opens in a new tab), then come back and tap Re-check.' +
-          '</div>' +
-          '<div style="display:flex;flex-direction:column;gap:8px;">' +
-          '<a class="btn btn-primary btn-full" href="' +
-          escapeHtml(formUrl) +
-          '" target="_blank" rel="noopener noreferrer">Complete One-Time Player Profile ↗</a>' +
-          '<button type="button" class="btn btn-outline btn-full" ' +
-          (appState.busy ? 'disabled' : '') +
-          ' onclick="recheckProfile()">' +
-          (appState.busy ? 'Re-checking...' : 'I\'ve Completed It — Re-check Now') +
-          '</button></div>';
-        return;
-      }
-
-      // Case 4: Verified Profile Exists -> Show Submit OR Cancel + Personal ?email= link
-      let statusLine = 'Status: <strong>Not signed up yet</strong>';
-      const isRegistered = prof.regStatus === 'ACTIVE' || prof.regStatus === 'WAITLIST';
-      if (prof.regStatus === 'ACTIVE') {
-        statusLine =
-          'Status: <strong style="color:var(--primary);">✅ Confirmed' +
-          (prof.assignedTeam ? ' · ' + escapeHtml(prof.assignedTeam) : '') +
-          '</strong>';
-      } else if (prof.regStatus === 'WAITLIST') {
-        statusLine =
-          'Status: <strong style="color:var(--amber);">⏳ On Waitlist (#' +
-          escapeHtml(prof.waitlistPos || 1) +
-          ')</strong>';
-      } else if (prof.regStatus === 'CANCELLED') {
-        statusLine = 'Status: <strong>Cancelled</strong> (you may sign up again if open)';
-      }
-
-      let actionBtnHtml = '';
-      if (isRegistered) {
-        actionBtnHtml =
-          '<button type="button" class="btn btn-danger btn-full" ' +
-          (!isWindowOpen || appState.busy ? 'disabled' : '') +
-          ' onclick="onCancelClick()">' +
-          (appState.busy ? 'Updating...' : 'Cancel My Spot') +
-          '</button>';
+      // Column 3: Manual Teams
+      var mt = d.manualTeams, manualHtml = '';
+      if (mt.status === 'VALID') {
+        manualHtml = mt.teams.map(teamBox).join('');
+      } else if (mt.status === 'NEEDS_REVIEW') {
+        manualHtml = '<div class="note n-red">Manual roster needs review</div><pre>' + esc(mt.text) + '</pre>';
       } else {
-        actionBtnHtml =
-          '<button type="button" class="btn btn-primary btn-full" ' +
-          (!isWindowOpen || appState.busy ? 'disabled' : '') +
-          ' onclick="onSubmitClick()">' +
-          (appState.busy ? 'Submitting...' : 'Submit (Confirm Sign-Up)') +
-          '</button>';
+        manualHtml = '<div class="note n-muted">Not manually adjusted</div>';
       }
 
-      const personalLink = buildPersonalLink(prof.email);
-      const shareHtml = personalLink
-        ? '<div class="share-link-box"><span>Bookmark your personal 1-tap sign-up link</span>' +
-          '<button type="button" class="btn btn-outline btn-sm" onclick="copyPersonalLink()">Copy My Link</button></div>'
-        : '';
-
-      container.innerHTML =
-        windowBanner +
-        errorHtml +
-        '<div class="memory-bar">' +
-        '<div><div>Verified: <strong>' +
-        escapeHtml(prof.name) +
-        '</strong> (' +
-        escapeHtml(prof.email) +
-        ')</div><div style="margin-top:2px;">' +
-        statusLine +
-        '</div></div>' +
-        '<button type="button" class="btn btn-outline btn-sm" onclick="switchEmailPrompt()">Switch</button>' +
+      document.getElementById('s2').innerHTML =
+        '<div class="tag">Section 2 · Registration Status & Teams</div>' +
+        '<div class="stats">' + badge +
+          '<span class="stat-chip">ACTIVE: ' + r.activeCount + '</span>' +
+          '<span class="stat-chip">WAITLIST: ' + r.waitlistCount + '</span>' +
+          '<span class="stat-chip">Teams: ' + r.teamCount + '</span>' +
+          '<span class="stat-chip">Per Team: ' + r.playersPerTeam + '</span>' +
+          '<span class="stat-chip">Capacity: ' + r.capacity + '</span>' +
         '</div>' +
-        actionBtnHtml +
-        shareHtml;
+        '<div class="cols">' +
+          '<div class="col"><h3>All Players</h3>' + allHtml + '</div>' +
+          '<div class="col"><h3>Auto Teams</h3>' + autoHtml + '</div>' +
+          '<div class="col"><h3>Manual Teams</h3>' + manualHtml + '</div>' +
+        '</div>';
     }
 
-    function buildPersonalLink(email) {
-      const base = (appState.data && appState.data.webAppUrl) || '';
-      if (!base) return '';
-      const sep = base.indexOf('?') === -1 ? '?' : '&';
-      return (
-        base +
-        sep +
-        'session=' +
-        encodeURIComponent(appState.currentSession) +
-        '&email=' +
-        encodeURIComponent(email)
-      );
+    // Section 3 — Open Registration & Cancellation (§5.5, §7.3, §11.3)
+    function renderS3(d) {
+      var m = d.sessionMeta, p = state.profile;
+      var closed = m.state === 'CLOSED';
+      var pending = m.state === 'PENDING';
+      var open = m.state === 'OPEN';
+      var html = '<div class="tag">Section 3 · Registration</div>';
+
+      if (closed) {
+        html += '<div class="note n-red"><b>Registration Closed</b> (deadline: ' + esc(m.closeDisplay) + ').</div>';
+      } else if (pending) {
+        html += '<div class="note n-amber">Registration opens at ' + esc(m.openDisplay) + '.</div>';
+      }
+
+      html += '<div class="input-row">' +
+        '<input id="email" type="email" placeholder="Enter player email (self, child, or friend)" value="' + esc(state.email) + '"' +
+        (closed || state.busy ? ' disabled' : '') +
+        ' onkeydown="if(event.key===\'Enter\')check()" />' +
+        '<button class="btn btn-line btn-sm" ' + (closed || state.busy ? 'disabled' : '') + ' onclick="clearInput()">Clear</button>' +
+      '</div>';
+
+      html += '<button class="btn btn-line" ' + (closed || state.busy ? 'disabled' : '') + ' onclick="check()">' +
+        (state.busy && state.busyLabel === 'check' ? 'Checking...' : 'Check Profile') + '</button>';
+
+      if (state.msg) html += '<div class="note n-red">' + esc(state.msg) + '</div>';
+
+      if (!closed && p && !p.ok && p.code === 'PROFILE_NOT_FOUND') {
+        html += '<div class="note n-amber">No player profile found for this email. Complete the Profile form first, then tap Re-check.</div>' +
+          '<a class="btn btn-green" href="' + esc(d.profileFormUrl) + '" target="_blank" rel="noopener">Open Player Profile Form ↗</a>' +
+          '<button class="btn btn-line" ' + (state.busy ? 'disabled' : '') + ' onclick="check()">Re-check Profile</button>';
+      } else if (!closed && p && p.ok) {
+        var st = p.regStatus;
+        var isRegistered = st === 'ACTIVE' || st === 'WAITLIST';
+        var stText = st === 'ACTIVE' ? '✅ ACTIVE'
+          : st === 'WAITLIST' ? '⏳ WAITLIST'
+          : st === 'CANCELLED' ? 'CANCELLED'
+          : 'Not Registered';
+
+        html += '<div class="profile"><b>' + esc(p.profile.name) + '</b> · Skill ' + esc(p.profile.skillLevel) +
+          ' · ' + esc(p.profile.ageGroup) + ' · ' + esc(p.profile.position) +
+          '<div style="margin-top:4px">Current Status: <b>' + stText + '</b></div></div>';
+
+        if (isRegistered) {
+          html += '<button class="btn btn-red" ' + (!open || state.busy ? 'disabled' : '') + ' onclick="act(\'cancel\')">' +
+            (state.busy && state.busyLabel === 'cancel' ? 'Processing...' : 'Cancel') + '</button>';
+        } else {
+          html += '<button class="btn btn-green" ' + (!open || state.busy ? 'disabled' : '') + ' onclick="act(\'submit\')">' +
+            (state.busy && state.busyLabel === 'submit' ? 'Submitting...' : 'Submit') + '</button>';
+        }
+      }
+
+      document.getElementById('s3').innerHTML = html;
     }
 
-    function copyPersonalLink() {
-      if (!appState.checkedProfile) return;
-      const link = buildPersonalLink(appState.checkedProfile.email);
-      if (!link) return;
-      navigator.clipboard.writeText(link).then(function () {
-        showToast('Personal sign-up link copied!');
+    function clearInput() {
+      state.email = '';
+      state.profile = null;
+      state.msg = '';
+      render();
+      var el = document.getElementById('email');
+      if (el) el.focus();
+    }
+
+    function run(fn, args, label, onOk) {
+      state.busy = true; state.busyLabel = label; state.msg = ''; render();
+      var runner = google.script.run
+        .withSuccessHandler(function (res) { state.busy = false; state.busyLabel = ''; onOk(res); render(); })
+        .withFailureHandler(function (e) { state.busy = false; state.busyLabel = ''; state.msg = (e && e.message) || 'Request failed.'; render(); });
+      runner[fn].apply(runner, args);
+    }
+
+    function check() {
+      var el = document.getElementById('email');
+      state.email = (el ? el.value : state.email).trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email)) {
+        state.msg = 'Please enter a valid email address.';
+        state.profile = null;
+        render();
+        return;
+      }
+      try { localStorage.setItem(STORE_KEY, state.email); } catch (e) {}
+      run('checkProfile', [state.email, code()], 'check', function (res) {
+        state.profile = res;
+        if (!res.ok && res.code !== 'PROFILE_NOT_FOUND') state.msg = res.error;
       });
     }
 
-    function copyWhatsAppBlock() {
-      const text =
-        appState.data && appState.data.rosterStats ? appState.data.rosterStats.whatsappText : '';
-      if (!text) return;
-      navigator.clipboard.writeText(text).then(function () {
-        showToast('Copied roster & teams for WhatsApp / WeChat!');
+    function act(kind) {
+      var fn = kind === 'submit' ? 'submitRegistration' : 'cancelRegistration';
+      run(fn, [code(), state.email], kind, function (res) {
+        if (res.payload) state.data = res.payload;
+        if (!res.ok) { state.msg = res.error; return; }
+        if (state.profile) state.profile.regStatus = res.regStatus;
+        if (res.teamStatus === 'REBUILD_REQUIRED') state.msg = 'Registration saved. Team display will refresh shortly.';
       });
     }
 
-    function openSignupBox() {
-      appState.errorMsg = '';
-      if (appState.email && isValidEmailClient(appState.email)) {
-        verifyEmailWithBackend(appState.email, false);
-      } else {
-        appState.expandedInput = true;
-        renderSection3();
-      }
+    function switchTo(c) {
+      run('getPageData', [c], 'switch', function (res) {
+        state.data = res;
+        state.profile = null;
+      });
     }
+    function reload() { switchTo(code()); }
 
-    function switchEmailPrompt() {
-      clearEmailLocal();
-      appState.checkedProfile = null;
-      appState.expandedInput = true;
-      appState.errorMsg = '';
-      renderSection3();
-    }
-
-    function onVerifyClick() {
-      const inputEl = document.getElementById('emailInput');
-      const cleaned = (inputEl ? inputEl.value : '').trim().toLowerCase();
-      appState.email = cleaned;
-
-      if (!isValidEmailClient(cleaned)) {
-        appState.errorMsg = 'Please enter a valid email address.';
-        renderSection3();
-        return;
-      }
-      verifyEmailWithBackend(cleaned, false);
-    }
-
-    function recheckProfile() {
-      if (!appState.email) return;
-      verifyEmailWithBackend(appState.email, false);
-    }
-
-    function verifyEmailWithBackend(email, silent) {
-      appState.busy = true;
-      appState.errorMsg = '';
-      renderSection3();
-
-      if (typeof google === 'undefined' || !google.script || !google.script.run) {
-        appState.busy = false;
-        appState.errorMsg = 'Apps Script runtime unavailable in local preview.';
-        renderSection3();
-        return;
-      }
-
-      google.script.run
-        .withSuccessHandler(function (res) {
-          appState.busy = false;
-          if (!res || (!res.ok && !res.validEmail)) {
-            appState.errorMsg = (res && res.error) || 'Email validation failed.';
-            appState.checkedProfile = null;
-            appState.expandedInput = true;
-          } else {
-            appState.checkedProfile = res;
-            if (res.profileExists) {
-              saveEmailLocal(res.email);
-            }
-          }
-          renderSection3();
-        })
-        .withFailureHandler(function (err) {
-          appState.busy = false;
-          if (!silent) {
-            appState.errorMsg = (err && err.message) || 'Failed to check profile.';
-          }
-          renderSection3();
-        })
-        .checkProfile(appState.currentSession, email);
-    }
-
-    function onSubmitClick() {
-      if (!appState.checkedProfile || !appState.checkedProfile.email) return;
-      appState.busy = true;
-      appState.errorMsg = '';
-      renderSection3();
-
-      google.script.run
-        .withSuccessHandler(function (res) {
-          appState.busy = false;
-          if (!res || !res.ok) {
-            appState.errorMsg = (res && res.error) || 'Could not complete sign-up.';
-            if (res && res.payload) applyServerPayload(res.payload);
-            else renderSection3();
-            return;
-          }
-          applyServerPayload(res.payload);
-          showToast('Spot confirmed!');
-        })
-        .withFailureHandler(function (err) {
-          appState.busy = false;
-          appState.errorMsg = (err && err.message) || 'Sign-up request failed.';
-          renderSection3();
-        })
-        .submitRegistration(appState.currentSession, appState.checkedProfile.email);
-    }
-
-    function onCancelClick() {
-      if (!appState.checkedProfile || !appState.checkedProfile.email) return;
-      appState.busy = true;
-      appState.errorMsg = '';
-      renderSection3();
-
-      google.script.run
-        .withSuccessHandler(function (res) {
-          appState.busy = false;
-          if (!res || !res.ok) {
-            appState.errorMsg = (res && res.error) || 'Could not cancel registration.';
-            if (res && res.payload) applyServerPayload(res.payload);
-            else renderSection3();
-            return;
-          }
-          applyServerPayload(res.payload);
-          showToast('Your registration has been cancelled.');
-        })
-        .withFailureHandler(function (err) {
-          appState.busy = false;
-          appState.errorMsg = (err && err.message) || 'Cancellation request failed.';
-          renderSection3();
-        })
-        .cancelRegistration(appState.currentSession, appState.checkedProfile.email);
-    }
-
-    function switchSession(sessionCode) {
-      if (appState.busy || sessionCode === appState.currentSession) return;
-      appState.currentSession = sessionCode;
-      refreshCurrentSession();
-    }
-
-    function refreshCurrentSession() {
-      if (typeof google === 'undefined' || !google.script || !google.script.run) return;
-      appState.busy = true;
-      renderTabs();
-      renderSection3();
-
-      google.script.run
-        .withSuccessHandler(function (payload) {
-          appState.busy = false;
-          applyServerPayload(payload);
-        })
-        .withFailureHandler(function (err) {
-          appState.busy = false;
-          appState.errorMsg = (err && err.message) || 'Failed to refresh session.';
-          renderAll();
-        })
-        .getPageData(appState.currentSession, appState.email || '');
-    }
-
-    function applyServerPayload(payload) {
-      if (!payload || !payload.ok) return;
-      appState.data = payload;
-      appState.currentSession = payload.sessionMeta.sessionCode;
-      if (payload.userStatus && payload.userStatus.email === appState.email) {
-        appState.checkedProfile = payload.userStatus;
-      }
-      renderAll();
-    }
-
-    initApp();
+    render();
   </script>
 </body>
 </html>

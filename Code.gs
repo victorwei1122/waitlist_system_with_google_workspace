@@ -1,1917 +1,1723 @@
 /**
- * MGSA Pickup Soccer — Lightweight Mobile Registration & Balanced Team Web App
+ * Soccer Activity Registration System — TDD V1.6.7
+ * Architecture: Google Apps Script Web App + Google Sheets
  *
- * Hybrid Architecture (combining Team TDD + MGSA Multi-Factor Enhancements):
- * 1. Decoupled Profile Master (`Profile_Master` Sheet): read-only lookup by `@gmail.com`
- *    (supports Full Name, Preferred/WhatsApp Name, Phone Last-4, Age Group 40+,
- *    Skill Level 1-5, and Preferred Positions).
- * 2. Metadata-Driven Weekly Cycle Engine (`Schedule_Rules` Sheet): independent
- *    `Clear_Rule`, `Open_Rule`, `Close_Rule`, and `Event_Rule` per session (`WED_PM`,
- *    `SAT_AM`, `SUN_AM`) with idempotent `Active_Cycle_Key` state transitions
- *    (`PENDING` -> `OPEN` -> `CLOSED`).
- * 3. Threshold-Linked Multi-Factor Team Optimizer: triggers automatically when
- *    confirmed players >= `Min_Team_Players` (default 10), dynamically choosing
- *    2 vs 4 teams (10-13 per side) and balancing Skill Level, Goalkeepers/Positions,
- *    and 40+ players via Snake Draft + Pairwise Swap Refinement; automatically
- *    cancels/clears teams when cancellations drop headcount below `Min_Team_Players`.
- * 4. Optional Capacity & FIFO Waitlist (`Max_Capacity` = 50, `Enforce_Waitlist` = TRUE
- *    by default, or FALSE for display-only reference cap).
+ * App Spreadsheet (`Match_Registration_App`) has exactly 3 worksheets:
+ *   1. Schedule_Rules — recurring weekly or ad-hoc one-time sessions
+ *   2. Registrations  — authoritative registration ledger (ACTIVE / WAITLIST / CANCELLED)
+ *   3. Team_Board     — Section 2 display (All_Players, Auto_Teams, admin-only Manual_Teams)
+ *
+ * External Spreadsheet (`Profile_Master`, read-only):
+ *   - Profiles (or Form Responses 1): permanent Player_ID, Email, Preferred_Name,
+ *     Age_Group, Skill_Level_Self, Skill_Level_Audit, Preferred_Position, Timestamp
  */
 
-const APP_CONFIG = {
+const APP = {
   TIME_ZONE: 'America/Toronto',
   LOCK_TIMEOUT_MS: 10000,
+  PROFILE_SHEET_ID: '1vpuK1hzmQdFj9cvtrbq8RCg1guGcYd8K_8XTp9ARg2c',
+  PROFILE_SHEET_NAMES: ['Profiles', 'Form Responses 1'],
+  PROFILE_FORM_URL:
+    'https://docs.google.com/forms/d/e/1FAIpQLScAD3nlMl58SUWT0-6UtJkWbkRrPbtfseP0pNwXbZ_IpkPBkA/viewform',
+  MANUAL_TEAMS_EDITORS: [],
+  MANUAL_PROTECTION_DESC: 'Manual_Teams — administrators only (TDD V1.6.7 §10.5)',
+  ONE_TIME_GRACE_MS: 3 * 3600000,
   SHEETS: {
-    APP_CONFIG: 'App_Config',
-    SCHEDULE_RULES: 'Schedule_Rules',
-    REGISTRATIONS: 'Registrations',
-    TEAM_RESULTS: 'Team_Results',
-    SESSION_SUMMARY: 'Session_Summary',
+    SCHEDULE: 'Schedule_Rules',
+    REG: 'Registrations',
+    BOARD: 'Team_Board',
   },
-  DEFAULTS: {
-    PROFILE_SHEET_ID: '1vpuK1hzmQdFj9cvtrbq8RCg1guGcYd8K_8XTp9ARg2c',
-    PROFILE_FORM_URL:
-      'https://docs.google.com/forms/d/e/1FAIpQLScAD3nlMl58SUWT0-6UtJkWbkRrPbtfseP0pNwXbZ_IpkPBkA/viewform',
-    MIN_TEAM_PLAYERS: 10,
-    MAX_CAPACITY: 50,
-    TEAM_COUNT_MODE: 'AUTO',
-    SKILL_FALLBACK: 3,
-  },
+  SCHEDULE_HEADERS: [
+    'Session_Code',
+    'Session_Title',
+    'Enabled',
+    'Location',
+    'Clear_Rule',
+    'Open_Rule',
+    'Close_Rule',
+    'Event_Rule',
+    'Min_Team_Players',
+    'Players_Per_Team',
+    'Team_Count_Threshold',
+    'Default_Team_Count',
+    'Team_Generation_Delay_Minutes',
+  ],
+  REG_HEADERS: [
+    'Cycle_Key',
+    'Session_Code',
+    'Player_ID',
+    'Email',
+    'Preferred_Name',
+    'Age_Group',
+    'Skill_Level',
+    'Preferred_Position',
+    'Status',
+    'First_Submitted_At',
+    'Queue_Entered_At',
+    'Updated_At',
+  ],
+  BOARD_HEADERS: [
+    'Cycle_Key',
+    'Session_Code',
+    'All_Players',
+    'Auto_Teams',
+    'Manual_Teams',
+  ],
   DEFAULT_SESSIONS: [
-    {
-      sessionCode: 'WED_PM',
-      sessionTitle: 'Wednesday Evening Pickup',
-      enabled: true,
-      location: 'TBD',
-      clearRule: 'Wed 19:30',
-      openRule: 'Wed 19:30',
-      closeRule: 'Wed 16:30',
-      eventRule: 'Wed 17:30',
-      minTeamPlayers: 10,
-      maxCapacity: 50,
-      enforceWaitlist: true,
-      teamCountMode: 'AUTO',
-    },
-    {
-      sessionCode: 'SAT_AM',
-      sessionTitle: 'Saturday Morning Pickup',
-      enabled: true,
-      location: 'TBD',
-      clearRule: 'Sat 09:30',
-      openRule: 'Sat 09:30',
-      closeRule: 'Sat 06:30',
-      eventRule: 'Sat 07:30',
-      minTeamPlayers: 10,
-      maxCapacity: 50,
-      enforceWaitlist: true,
-      teamCountMode: 'AUTO',
-    },
-    {
-      sessionCode: 'SUN_AM',
-      sessionTitle: 'Sunday Morning Pickup',
-      enabled: true,
-      location: 'TBD',
-      clearRule: 'Sun 09:30',
-      openRule: 'Sun 09:30',
-      closeRule: 'Sun 06:30',
-      eventRule: 'Sun 07:30',
-      minTeamPlayers: 10,
-      maxCapacity: 50,
-      enforceWaitlist: true,
-      teamCountMode: 'AUTO',
-    },
+    ['WED_PM', 'Wednesday Evening Pickup', true, 'TBD', 'Wed 19:30', 'Wed 19:30', 'Wed 16:30', 'Wed 17:30', 10, 12, 40, 2, 120],
+    ['SAT_AM', 'Saturday Morning Pickup', true, 'TBD', 'Sat 09:30', 'Sat 09:30', 'Sat 06:30', 'Sat 07:30', 10, 12, 40, 2, 120],
+    ['SUN_AM', 'Sunday Morning Pickup', true, 'TBD', 'Sun 09:30', 'Sun 09:30', 'Sun 06:30', 'Sun 07:30', 10, 12, 40, 2, 120],
+    // Example ad-hoc one-time session (disabled by default — edit dates & check Enabled to use).
+    ['THU_SPECIAL', 'Thursday Special (Ad-Hoc Example)', false, 'TBD',
+      '2026-12-07 09:00', '2026-12-07 09:00', '2026-12-10 17:00', '2026-12-10 18:00', 10, 12, 40, 2, 120],
+  ],
+  LEGACY_SHEETS: [
+    'Settings', 'Live Roster', 'Live Teams', 'Attendance Archive', 'Session Summary',
+    'Session_Summary', 'Team_Results', 'App_Config', 'Form Responses 1',
   ],
   WEEKDAYS: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
   SHORT_DAYS: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
-  MANAGED_TRIGGERS: [
-    'runPeriodicCycleSync',
-    'handleFormSubmit',
-    'handleSettingsEdit',
-    'runWeeklyArchiveAndReset',
-  ],
+  TEAM_LABELS_2: ['Team A', 'Team B'],
+  TEAM_LABELS_4: ['Team A', 'Team B', 'Team C', 'Team D'],
+  AGE_DISPLAY: { UNDER_30: 'Under 30', '30_39': '30–39', '40_PLUS': '40+' },
+  POSITION_DISPLAY: {
+    FORWARD_STRIKER: 'Forward / Striker',
+    MIDFIELD: 'Midfield',
+    DEFENSE: 'Defense',
+    GOALKEEPER: 'Goalkeeper',
+    ANY_FLEXIBLE: 'Any / Flexible',
+  },
 };
 
 // ============================================================================
-// WEB APP ENTRYPOINT & CLIENT-CALLABLE JSON APIs
+// WEB APP ENTRYPOINT & ADMIN MENU
 // ============================================================================
 
-/**
- * Serves the 3-section mobile-first Web App (`Index.html`).
- * Supports `?session=SAT_AM&email=player@gmail.com` query parameters.
- *
- * @param {GoogleAppsScript.Events.DoGet} e
- * @return {GoogleAppsScript.HTML.HtmlOutput}
- */
 function doGet(e) {
   const params = (e && e.parameter) || {};
-  const requestedSession = String(params.session || '').trim().toUpperCase();
-  const initialEmail = normalizeEmail(params.email || '');
-
-  const initialPayload = getPageData(requestedSession, initialEmail);
-
-  const template = HtmlService.createTemplateFromFile('Index');
-  template.initialPayloadJson = JSON.stringify(initialPayload).replace(/</g, '\\u003c');
-  return template
+  const payload = getPageData(String(params.session || ''));
+  const t = HtmlService.createTemplateFromFile('Index');
+  t.initialPayloadJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+  return t
     .evaluate()
-    .setTitle('MGSA Pickup Soccer — Sign Up & Live Teams')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+    .setTitle('MGSA Pickup Soccer')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
-/**
- * Spreadsheet custom menu for Co-Admins.
- */
 function onOpen() {
   const ui = getUiSafely_();
   if (!ui) return;
   ui.createMenu('Signup Admin')
-    .addItem('Initialize / Verify All Tabs & Triggers', 'setupSystem')
-    .addItem('Run Cycle Sync & Refresh Teams Now', 'runPeriodicCycleSync')
+    .addItem('Setup / Repair Sheets (TDD V1.6.7)', 'setupSystem')
+    .addItem('Rebuild Teams (Current Cycles)', 'rebuildAllCurrentTeams')
     .addToUi();
 }
 
 /**
- * One-click admin setup: initializes `App_Config`, `Schedule_Rules`, `Registrations`,
- * `Team_Results`, and `Session_Summary` tabs and installs the 10-minute cycle trigger.
+ * One-click initializer: creates/repairs Schedule_Rules, Registrations, Team_Board,
+ * removes obsolete prototype tabs and old triggers, and protects Manual_Teams.
  */
 function setupSystem() {
-  withScriptLock_(function () {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    ensureAppSheets_(ss);
-    syncAllCyclesInternal_(ss, new Date());
-
-    const triggers = ScriptApp.getProjectTriggers();
-    for (let i = 0; i < triggers.length; i++) {
-      if (APP_CONFIG.MANAGED_TRIGGERS.indexOf(triggers[i].getHandlerFunction()) !== -1) {
-        ScriptApp.deleteTrigger(triggers[i]);
-      }
-    }
-
-    ScriptApp.newTrigger('runPeriodicCycleSync')
-      .timeBased()
-      .everyMinutes(10)
-      .create();
-
-    SpreadsheetApp.flush();
-    alertOrLog_(
-      'MGSA Web App backend initialized:\n' +
-        '1. Verified App_Config, Schedule_Rules, Registrations, Team_Results, and Session_Summary.\n' +
-        '2. Installed 10-minute automatic cycle state & cleanup trigger (runPeriodicCycleSync).\n\n' +
-        'Next: Click Deploy -> New deployment -> Web app (Execute as: Me, Who has access: Anyone).',
-      'System Initialized'
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ui = getUiSafely_();
+  if (ui) {
+    const ans = ui.alert(
+      'Setup / Repair Sheets (TDD V1.6.7)',
+      'This will:\n' +
+        '1. Create or repair Schedule_Rules, Registrations, and Team_Board.\n' +
+        '2. Delete old prototype tabs (if present).\n' +
+        '3. Remove old triggers (none required in V1.6.7).\n' +
+        '4. Protect Team_Board Manual_Teams for administrators only.\n\nContinue?',
+      ui.ButtonSet.YES_NO
     );
-  });
-}
-
-/**
- * Time-driven trigger (runs every 10 minutes): evaluates `Schedule_Rules`,
- * performs idempotent `Clear_Rule` cycle rollovers, archives previous session summaries,
- * and updates `Active_Cycle_Key` and `Current_State`.
- */
-function runPeriodicCycleSync() {
-  withScriptLock_(function () {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    ensureAppSheets_(ss);
-    syncAllCyclesInternal_(ss, new Date());
-    SpreadsheetApp.flush();
-  });
-}
-
-/**
- * API 1: Returns full page payload for Section 1, Section 2, Section 3, and session tabs.
- *
- * @param {string=} sessionCode
- * @param {string=} email
- * @param {Date=} optNow
- * @return {Object}
- */
-function getPageData(sessionCode, email, optNow) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  ensureAppSheets_(ss);
-  const now = optNow instanceof Date ? optNow : new Date();
-  const timeZone = getAppTimeZone_(ss);
-  const appCfg = readAppConfig_(ss);
-
-  const sessions = readScheduleRules_(ss);
-  const evaluatedSessions = sessions
-    .filter(function (s) {
-      return s.enabled;
-    })
-    .map(function (s) {
-      return {
-        rule: s,
-        window: computeCycleWindow(s, now.getTime(), timeZone),
-      };
-    });
-
-  if (evaluatedSessions.length === 0) {
-    return {
-      ok: false,
-      error: 'No enabled sessions configured in Schedule_Rules.',
-      allSessions: [],
-    };
+    if (ans !== ui.Button.YES) return;
   }
 
-  const chosen = selectTargetSession_(evaluatedSessions, sessionCode, now.getTime());
-  // Ensure idempotent rollover if Clear_Rule just passed before trigger fired.
-  if (chosen.rule.activeCycleKey !== chosen.window.cycleKey || chosen.rule.currentState !== chosen.window.state) {
-    withScriptLock_(function () {
-      syncAllCyclesInternal_(ss, now);
-      SpreadsheetApp.flush();
-    });
-  }
-
-  return buildPagePayload_(ss, appCfg, evaluatedSessions, chosen.rule.sessionCode, email, now, timeZone);
-}
-
-/**
- * API 2: Validates email format and checks `Profile_Master` in real time without redirecting.
- *
- * @param {string} sessionCode
- * @param {string} rawEmail
- * @param {Date=} optNow
- * @return {Object}
- */
-function checkProfile(sessionCode, rawEmail, optNow) {
-  const email = normalizeEmail(rawEmail);
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  ensureAppSheets_(ss);
-  const appCfg = readAppConfig_(ss);
-
-  if (!isValidEmail(email)) {
-    return {
-      ok: false,
-      validEmail: false,
-      profileExists: false,
-      email: email,
-      error: 'Please enter a valid email address (e.g. alex@example.com).',
-      profileFormUrl: appCfg.profileFormUrl,
-    };
-  }
-
-  const profiles = loadProfilesMap_(appCfg.profileSheetId);
-  const profile = profiles[email] || null;
-  if (!profile) {
-    return {
-      ok: true,
-      validEmail: true,
-      profileExists: false,
-      email: email,
-      profileFormUrl: appCfg.profileFormUrl,
-    };
-  }
-
-  const now = optNow instanceof Date ? optNow : new Date();
-  const timeZone = getAppTimeZone_(ss);
-  const sessions = readScheduleRules_(ss).filter(function (s) {
-    return s.enabled;
-  });
-  const evaluated = sessions.map(function (s) {
-    return { rule: s, window: computeCycleWindow(s, now.getTime(), timeZone) };
-  });
-  const chosen = selectTargetSession_(evaluated, sessionCode, now.getTime());
-  const regStatus = chosen
-    ? getUserRegistrationStatus_(ss, chosen.window.cycleKey, chosen.rule.sessionCode, email)
-    : { status: 'NONE', assignedTeam: '', waitlistPos: 0 };
-
-  return {
-    ok: true,
-    validEmail: true,
-    profileExists: true,
-    email: email,
-    name: profile.displayName,
-    ageGroup: profile.ageGroup,
-    positions: profile.positions,
-    regStatus: regStatus.status,
-    assignedTeam: regStatus.assignedTeam,
-    waitlistPos: regStatus.waitlistPos,
-    profileFormUrl: appCfg.profileFormUrl,
-  };
-}
-
-/**
- * API 3: Submits a registration under lock, enforces `OPEN` window and `Profile_Master`
- * existence, updates `Registrations`, and runs threshold-linked team balancing.
- *
- * @param {string} sessionCode
- * @param {string} rawEmail
- * @param {Date=} optNow
- * @return {Object}
- */
-function submitRegistration(sessionCode, rawEmail, optNow) {
-  return mutateRegistration_(sessionCode, rawEmail, 'SUBMIT', optNow);
-}
-
-/**
- * API 4: Cancels a registration under lock, enforces `OPEN` window, updates `Registrations`,
- * promotes waitlist if applicable, and re-runs or cancels team split if `< Min_Team_Players`.
- *
- * @param {string} sessionCode
- * @param {string} rawEmail
- * @param {Date=} optNow
- * @return {Object}
- */
-function cancelRegistration(sessionCode, rawEmail, optNow) {
-  return mutateRegistration_(sessionCode, rawEmail, 'CANCEL', optNow);
-}
-
-// ============================================================================
-// CORE REGISTRATION & CYCLE STATE ENGINE
-// ============================================================================
-
-function mutateRegistration_(sessionCode, rawEmail, action, optNow) {
-  const email = normalizeEmail(rawEmail);
-  if (!isValidEmail(email)) {
-    return {
-      ok: false,
-      code: 'INVALID_EMAIL',
-      error: 'Please enter a valid email address.',
-    };
-  }
-
-  return withScriptLock_(function () {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    ensureAppSheets_(ss);
-    const now = optNow instanceof Date ? optNow : new Date();
-    const timeZone = getAppTimeZone_(ss);
-    const appCfg = readAppConfig_(ss);
-
-    syncAllCyclesInternal_(ss, now);
-
-    const sessions = readScheduleRules_(ss).filter(function (s) {
-      return s.enabled;
-    });
-    const evaluated = sessions.map(function (s) {
-      return { rule: s, window: computeCycleWindow(s, now.getTime(), timeZone) };
-    });
-    const chosen = selectTargetSession_(evaluated, sessionCode, now.getTime());
-    if (!chosen) {
-      return { ok: false, code: 'NO_SESSION', error: 'Requested session was not found.' };
-    }
-
-    if (chosen.window.state !== 'OPEN') {
-      const msg =
-        chosen.window.state === 'PENDING'
-          ? 'Sign-up is not open yet. Opens at ' + chosen.window.openDisplay + '.'
-          : 'Sign-up has closed for this session (' + chosen.window.closeDisplay + ').';
-      return {
-        ok: false,
-        code: 'WINDOW_' + chosen.window.state,
-        error: msg,
-        payload: buildPagePayload_(
-          ss,
-          appCfg,
-          evaluated,
-          chosen.rule.sessionCode,
-          email,
-          now,
-          timeZone
-        ),
-      };
-    }
-
-    const profiles = loadProfilesMap_(appCfg.profileSheetId);
-    const profile = profiles[email] || null;
-    if (!profile) {
-      return {
-        ok: false,
-        code: 'PROFILE_MISSING',
-        error: 'Profile not found. Please complete the one-time Player Profile form first.',
-        profileFormUrl: appCfg.profileFormUrl,
-      };
-    }
-
-    const nowStr = formatZonedEpoch(now.getTime(), timeZone, 'yyyy-MM-dd HH:mm:ss');
-    upsertRegistrationRow_(ss, chosen.window.cycleKey, chosen.rule, email, profile, action, now.getTime(), nowStr);
-    recomputeSessionRosterAndTeams_(ss, chosen.window.cycleKey, chosen.rule, profiles, nowStr);
-    SpreadsheetApp.flush();
-
-    return {
-      ok: true,
-      action: action,
-      payload: buildPagePayload_(
-        ss,
-        appCfg,
-        evaluated,
-        chosen.rule.sessionCode,
-        email,
-        now,
-        timeZone
-      ),
-    };
-  });
-}
-
-/**
- * Evaluates all rows in `Schedule_Rules`. When a session's computed `cycleKey`
- * differs from `Active_Cycle_Key`, archives the previous cycle to `Session_Summary`,
- * clears old `Team_Results` rows for that session, and writes the new `Active_Cycle_Key`
- * and `Current_State` (idempotent).
- */
-function syncAllCyclesInternal_(ss, nowDate) {
-  const sheet = ss.getSheetByName(APP_CONFIG.SHEETS.SCHEDULE_RULES);
-  const lastRow = sheet.getLastRow();
-  if (lastRow < 2) return;
-
-  const timeZone = getAppTimeZone_(ss);
-  const nowMs = nowDate.getTime();
-  const nowStr = formatZonedEpoch(nowMs, timeZone, 'yyyy-MM-dd HH:mm:ss');
-  const rules = readScheduleRules_(ss);
-
-  for (let i = 0; i < rules.length; i++) {
-    const rule = rules[i];
-    if (!rule.enabled) {
-      if (rule.currentState !== 'DISABLED') {
-        sheet.getRange(rule.sheetRow, 14).setValue('DISABLED');
-      }
-      continue;
-    }
-
-    const win = computeCycleWindow(rule, nowMs, timeZone);
-    const cycleChanged = rule.activeCycleKey !== win.cycleKey;
-
-    if (cycleChanged) {
-      if (rule.activeCycleKey) {
-        archiveFinishedCycleSummary_(ss, rule.activeCycleKey, rule, nowStr);
-      }
-      clearTeamResultsForSession_(ss, rule.sessionCode, win.cycleKey);
-      sheet.getRange(rule.sheetRow, 13, 1, 2).setValues([[win.cycleKey, win.state]]);
-    } else if (rule.currentState !== win.state) {
-      sheet.getRange(rule.sheetRow, 14).setValue(win.state);
-    }
-  }
-}
-
-function archiveFinishedCycleSummary_(ss, oldCycleKey, rule, archivedAtStr) {
-  const regSheet = ss.getSheetByName(APP_CONFIG.SHEETS.REGISTRATIONS);
-  const lastRow = regSheet.getLastRow();
-  if (lastRow < 2) return;
-
-  const rows = regSheet.getRange(2, 1, lastRow - 1, 12).getValues();
-  let activeCount = 0;
-  let waitlistCount = 0;
-  const teamsSet = {};
-
-  for (let i = 0; i < rows.length; i++) {
-    if (String(rows[i][0]) === oldCycleKey && String(rows[i][1]) === rule.sessionCode) {
-      const st = String(rows[i][8] || '');
-      if (st === 'ACTIVE') activeCount++;
-      else if (st === 'WAITLIST') waitlistCount++;
-      if (rows[i][9]) teamsSet[String(rows[i][9])] = true;
-    }
-  }
-
-  if (activeCount === 0 && waitlistCount === 0) return;
-
-  const summarySheet = ss.getSheetByName(APP_CONFIG.SHEETS.SESSION_SUMMARY);
-  const eventDatePart = oldCycleKey.split('_')[0] || oldCycleKey;
-  const startRow = Math.max(summarySheet.getLastRow() + 1, 2);
-  summarySheet.getRange(startRow, 1, 1, 10).setValues([
-    [
-      oldCycleKey,
-      eventDatePart,
-      rule.sessionCode,
-      rule.sessionTitle,
-      rule.location,
-      activeCount,
-      waitlistCount,
-      rule.maxCapacity,
-      Object.keys(teamsSet).length,
-      archivedAtStr,
-    ],
-  ]);
-}
-
-function clearTeamResultsForSession_(ss, sessionCode, keepCycleKey) {
-  const teamSheet = ss.getSheetByName(APP_CONFIG.SHEETS.TEAM_RESULTS);
-  const lastRow = teamSheet.getLastRow();
-  if (lastRow < 2) return;
-
-  const values = teamSheet.getRange(2, 1, lastRow - 1, 10).getValues();
-  const kept = values.filter(function (row) {
-    const rCycle = String(row[0] || '');
-    const rSession = String(row[1] || '');
-    if (!rCycle && !rSession) return false;
-    if (rSession !== sessionCode) return true;
-    return keepCycleKey ? rCycle === keepCycleKey : false;
-  });
-
-  teamSheet.getRange(2, 1, lastRow - 1, 10).clearContent();
-  if (kept.length > 0) {
-    teamSheet.getRange(2, 1, kept.length, 10).setValues(kept);
-  }
-}
-
-function upsertRegistrationRow_(ss, cycleKey, rule, email, profile, action, nowMs, nowStr) {
-  const regSheet = ss.getSheetByName(APP_CONFIG.SHEETS.REGISTRATIONS);
-  const lastRow = regSheet.getLastRow();
-  let foundRowIndex = -1;
-  let existingRow = null;
-
-  if (lastRow >= 2) {
-    const values = regSheet.getRange(2, 1, lastRow - 1, 12).getValues();
-    for (let i = 0; i < values.length; i++) {
-      if (
-        String(values[i][0]) === cycleKey &&
-        String(values[i][1]) === rule.sessionCode &&
-        normalizeEmail(values[i][2]) === email
-      ) {
-        foundRowIndex = i + 2;
-        existingRow = values[i];
-        break;
-      }
-    }
-  }
-
-  if (action === 'CANCEL') {
-    if (foundRowIndex !== -1) {
-      regSheet.getRange(foundRowIndex, 9, 1, 2).setValues([['CANCELLED', '']]);
-      regSheet.getRange(foundRowIndex, 12).setValue(nowStr);
-    }
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
+    alertOrLog_('Could not acquire lock. Please try again.', 'Setup');
     return;
   }
-
-  // SUBMIT
-  if (foundRowIndex === -1) {
-    const newRow = [
-      cycleKey,
-      rule.sessionCode,
-      email,
-      profile.phoneLast4 || '',
-      profile.displayName,
-      profile.skillLevel,
-      profile.ageGroup,
-      profile.positions,
-      'ACTIVE',
-      '',
-      nowMs,
-      nowStr,
-    ];
-    const targetRow = Math.max(lastRow + 1, 2);
-    regSheet.getRange(targetRow, 4).setNumberFormat('@');
-    regSheet.getRange(targetRow, 1, 1, 12).setValues([newRow]);
-  } else {
-    const prevStatus = String(existingRow[8] || '');
-    const wasActiveOrWaitlist = prevStatus === 'ACTIVE' || prevStatus === 'WAITLIST';
-    // Idempotent if already ACTIVE/WAITLIST: keep original First_Submitted_At;
-    // if returning from CANCELLED, assign fresh First_Submitted_At (back of FIFO queue).
-    const submittedMs = wasActiveOrWaitlist ? Number(existingRow[10]) || nowMs : nowMs;
-    const updatedRow = [
-      cycleKey,
-      rule.sessionCode,
-      email,
-      profile.phoneLast4 || '',
-      profile.displayName,
-      profile.skillLevel,
-      profile.ageGroup,
-      profile.positions,
-      wasActiveOrWaitlist ? prevStatus : 'ACTIVE',
-      wasActiveOrWaitlist ? String(existingRow[9] || '') : '',
-      submittedMs,
-      nowStr,
-    ];
-    regSheet.getRange(foundRowIndex, 4).setNumberFormat('@');
-    regSheet.getRange(foundRowIndex, 1, 1, 12).setValues([updatedRow]);
+  let report;
+  try {
+    report = setupInternal_(ss);
+  } finally {
+    lock.releaseLock();
   }
+  alertOrLog_(report.join('\n'), 'Setup Complete');
 }
 
-/**
- * Recomputes FIFO Confirmed vs Waitlist (if `enforceWaitlist`), triggers balanced
- * team splitting when `confirmed.length >= minTeamPlayers` or cancels teams when
- * `< minTeamPlayers`, and persists snapshots to `Registrations` and `Team_Results`.
- */
-function recomputeSessionRosterAndTeams_(ss, cycleKey, rule, profilesMap, nowStr) {
-  const regSheet = ss.getSheetByName(APP_CONFIG.SHEETS.REGISTRATIONS);
-  const lastRow = regSheet.getLastRow();
-  const allValues = lastRow >= 2 ? regSheet.getRange(2, 1, lastRow - 1, 12).getValues() : [];
-
-  const sessionIndices = [];
-  for (let i = 0; i < allValues.length; i++) {
-    if (String(allValues[i][0]) === cycleKey && String(allValues[i][1]) === rule.sessionCode) {
-      const email = normalizeEmail(allValues[i][2]);
-      const freshProf = (profilesMap && profilesMap[email]) || null;
-      if (freshProf) {
-        allValues[i][3] = freshProf.phoneLast4 || allValues[i][3] || '';
-        allValues[i][4] = freshProf.displayName;
-        allValues[i][5] = freshProf.skillLevel;
-        allValues[i][6] = freshProf.ageGroup;
-        allValues[i][7] = freshProf.positions;
-      }
-      const st = String(allValues[i][8] || '');
-      if (st === 'ACTIVE' || st === 'WAITLIST') {
-        sessionIndices.push(i);
-      } else {
-        allValues[i][9] = '';
-      }
-    }
-  }
-
-  // Sort active signups strictly by First_Submitted_At ascending (FIFO).
-  sessionIndices.sort(function (idxA, idxB) {
-    const tA = Number(allValues[idxA][10]) || 0;
-    const tB = Number(allValues[idxB][10]) || 0;
-    if (tA !== tB) return tA - tB;
-    return idxA - idxB;
+function setupInternal_(ss) {
+  const report = [];
+  safe_(function () {
+    ss.setSpreadsheetTimeZone(APP.TIME_ZONE);
   });
-
-  const confirmedPlayers = [];
-  for (let rank = 0; rank < sessionIndices.length; rank++) {
-    const rowIdx = sessionIndices[rank];
-    const isConfirmed = !rule.enforceWaitlist || rank < rule.maxCapacity;
-    allValues[rowIdx][8] = isConfirmed ? 'ACTIVE' : 'WAITLIST';
-    allValues[rowIdx][9] = '';
-
-    if (isConfirmed) {
-      confirmedPlayers.push({
-        rowIdx: rowIdx,
-        email: normalizeEmail(allValues[rowIdx][2]),
-        phoneLast4: String(allValues[rowIdx][3] || ''),
-        name: String(allValues[rowIdx][4] || 'Player'),
-        skillLevel: Number(allValues[rowIdx][5]) || APP_CONFIG.DEFAULTS.SKILL_FALLBACK,
-        ageGroup: String(allValues[rowIdx][6] || ''),
-        positions: String(allValues[rowIdx][7] || 'Any'),
-        submittedAtMs: Number(allValues[rowIdx][10]) || 0,
-      });
-    }
-  }
-
-  // Rewrite Team_Results for (cycleKey, sessionCode).
-  const teamSheet = ss.getSheetByName(APP_CONFIG.SHEETS.TEAM_RESULTS);
-  const tLastRow = teamSheet.getLastRow();
-  const existingTeamRows =
-    tLastRow >= 2 ? teamSheet.getRange(2, 1, tLastRow - 1, 10).getValues() : [];
-  const otherTeamRows = existingTeamRows.filter(function (r) {
-    if (!r[0] && !r[1]) return false;
-    return !(String(r[0]) === cycleKey && String(r[1]) === rule.sessionCode);
-  });
-
-  const newTeamRows = [];
-  if (confirmedPlayers.length < rule.minTeamPlayers) {
-    if (confirmedPlayers.length > 0) {
-      newTeamRows.push([
-        cycleKey,
-        rule.sessionCode,
-        'CANCELLED_UNDER_MIN',
-        '',
-        0,
-        '',
-        '',
-        '',
-        '',
-        nowStr,
-      ]);
-    }
-  } else {
-    const split = generateBalancedTeams(confirmedPlayers, rule.teamCountMode);
-    for (let t = 0; t < split.teams.length; t++) {
-      const team = split.teams[t];
-      for (let p = 0; p < team.players.length; p++) {
-        const pl = team.players[p];
-        if (typeof pl.rowIdx === 'number') {
-          allValues[pl.rowIdx][9] = team.name;
-        }
-        newTeamRows.push([
-          cycleKey,
-          rule.sessionCode,
-          'GROUPED',
-          team.name,
-          p + 1,
-          formatPublicPlayerLabel(pl.name, pl.phoneLast4),
-          pl.positions,
-          pl.ageGroup,
-          pl.skillLevel,
-          nowStr,
-        ]);
-      }
-    }
-  }
-
-  if (allValues.length > 0) {
-    regSheet.getRange(2, 1, allValues.length, 12).setValues(allValues);
-  }
-
-  if (tLastRow >= 2) {
-    teamSheet.getRange(2, 1, tLastRow - 1, 10).clearContent();
-  }
-  const combinedTeams = otherTeamRows.concat(newTeamRows);
-  if (combinedTeams.length > 0) {
-    teamSheet.getRange(2, 1, combinedTeams.length, 10).setValues(combinedTeams);
-  }
+  ensureSheet_(ss, APP.SHEETS.SCHEDULE, APP.SCHEDULE_HEADERS, APP.DEFAULT_SESSIONS, report);
+  ensureSheet_(ss, APP.SHEETS.REG, APP.REG_HEADERS, [], report);
+  ensureSheet_(ss, APP.SHEETS.BOARD, APP.BOARD_HEADERS, [], report);
+  removeLegacySheets_(ss, report);
+  removeAllTriggers_(report);
+  protectManualTeams_(ss, report);
+  report.push('Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.');
+  return report;
 }
 
 // ============================================================================
-// PURE BUSINESS LOGIC: METADATA TIME ENGINE, GMAIL CHECK & TEAM OPTIMIZER
+// BACKEND API CONTRACT (§14)
 // ============================================================================
 
-/**
- * Normalizes email input (`trim().toLowerCase()`).
- *
- * @param {*} rawEmail
- * @return {string}
- */
-function normalizeEmail(rawEmail) {
-  return String(rawEmail == null ? '' : rawEmail).trim().toLowerCase();
-}
-
-/**
- * Validates standard email format (any domain allowed: Gmail, Outlook, work/school, etc.).
- *
- * @param {*} rawEmail
- * @return {boolean}
- */
-function isValidEmail(rawEmail) {
-  const clean = normalizeEmail(rawEmail);
-  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean);
-}
-
-/**
- * Strips non-digits and returns trailing 10 digits (used for optional phone disambiguation).
- *
- * @param {*} rawPhone
- * @return {string}
- */
-function normalizePhone(rawPhone) {
-  const digits = String(rawPhone == null ? '' : rawPhone).replace(/\D/g, '');
-  return digits ? digits.slice(-10) : '';
-}
-
-/**
- * Formats a public player label without exposing email or full phone number.
- *
- * @param {string} name
- * @param {string=} phoneLast4
- * @return {string}
- */
-function formatPublicPlayerLabel(name, phoneLast4) {
-  const cleanName = String(name || '').trim() || 'Player';
-  const last4 = String(phoneLast4 || '').replace(/\D/g, '').slice(-4);
-  return last4.length === 4 ? cleanName + ' (***-' + last4 + ')' : cleanName;
-}
-
-/**
- * Parses a metadata schedule rule like `"Wed 19:30"`, `"Sat 07:30"`, `"Next Wed 17:00"`,
- * or `"Wednesday 05:30 PM"` into `{ dayIndex, dayName, hour, minute }`.
- *
- * @param {string} ruleStr
- * @return {{ dayIndex: number, dayName: string, hour: number, minute: number }}
- */
-function parseRuleString(ruleStr) {
-  let clean = String(ruleStr || '').trim();
-  clean = clean.replace(/^next\s+/i, '').trim();
-
-  const match = clean.match(/^([a-zA-Z]+)\s+(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?$/i);
-  if (!match) {
-    throw new Error('Invalid schedule rule format: "' + ruleStr + '". Expected e.g. "Wed 19:30".');
-  }
-
-  const dayToken = match[1].toLowerCase();
-  let dayIndex = -1;
-  for (let i = 0; i < APP_CONFIG.WEEKDAYS.length; i++) {
-    if (
-      APP_CONFIG.WEEKDAYS[i].toLowerCase() === dayToken ||
-      APP_CONFIG.SHORT_DAYS[i].toLowerCase() === dayToken
-    ) {
-      dayIndex = i;
-      break;
+/** §14.1 Page Initialization: GET /exec?session=SAT_AM */
+function getPageData(sessionCode, optNow) {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const now = nowMs_(optNow);
+    const sessions = loadSessions_(ss, now);
+    const item = chooseSession_(sessions, sessionCode, now);
+    if (!item) {
+      return err_('NO_SESSION', 'No upcoming activity is scheduled right now.');
     }
+    if (!item.win.ok) {
+      return err_('SCHEDULE_CONFIG_ERROR', item.win.error);
+    }
+    ensureBoardUpToDate_(ss, item, now);
+    return buildPayload_(ss, sessions, item, now);
+  } catch (e) {
+    logError_('getPageData', 'SERVER_ERROR', sessionCode, '', e);
+    return err_('SERVER_ERROR', 'Unable to load activity data. Please refresh.');
   }
-  if (dayIndex === -1) {
-    throw new Error('Unrecognized weekday in rule: "' + ruleStr + '".');
-  }
-
-  let hour = parseInt(match[2], 10);
-  const minute = match[3] ? parseInt(match[3], 10) : 0;
-  const meridiem = match[4] ? match[4].toUpperCase() : '';
-
-  if (meridiem === 'PM' && hour < 12) hour += 12;
-  if (meridiem === 'AM' && hour === 12) hour = 0;
-  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
-    throw new Error('Invalid time in schedule rule: "' + ruleStr + '".');
-  }
-
-  return {
-    dayIndex: dayIndex,
-    dayName: APP_CONFIG.WEEKDAYS[dayIndex],
-    hour: hour,
-    minute: minute,
-  };
 }
 
-/**
- * Computes the exact active cycle timestamps (`T_clear`, `T_open`, `T_close`, `T_event`),
- * deterministic `cycleKey` (`YYYY-MM-DD_<SESSION_CODE>`), and `state` (`PENDING` | `OPEN` | `CLOSED`)
- * in `timeZone` (DST-safe).
- *
- * Guarantee: `T_clear <= T_open < T_close <= T_event` and `T_clear <= nowMs < T_next_clear`.
- *
- * @param {Object} rule
- * @param {number} nowMs
- * @param {string} timeZone
- * @return {Object}
- */
-function computeCycleWindow(rule, nowMs, timeZone) {
-  const tz = timeZone || APP_CONFIG.TIME_ZONE;
-  const clearSpec = parseRuleString(rule.clearRule);
-  const openSpec = parseRuleString(rule.openRule);
-  const closeSpec = parseRuleString(rule.closeRule);
-  const eventSpec = parseRuleString(rule.eventRule);
-
-  const nowParts = getZonedParts_(nowMs, tz);
-
-  // 1. Find most recent T_clear <= nowMs.
-  const daysSinceClear = (nowParts.weekday - clearSpec.dayIndex + 7) % 7;
-  let clearDate = addCalendarDays_(nowParts.year, nowParts.month, nowParts.day, -daysSinceClear);
-  let tClear = zonedWallClockToEpochMs(
-    clearDate.year,
-    clearDate.month,
-    clearDate.day,
-    clearSpec.hour,
-    clearSpec.minute,
-    tz
-  );
-  if (tClear > nowMs) {
-    clearDate = addCalendarDays_(clearDate.year, clearDate.month, clearDate.day, -7);
-    tClear = zonedWallClockToEpochMs(
-      clearDate.year,
-      clearDate.month,
-      clearDate.day,
-      clearSpec.hour,
-      clearSpec.minute,
-      tz
-    );
+/** §14.2 Profile Check: checkProfile(email, sessionCode) */
+function checkProfile(rawEmail, sessionCode, optNow) {
+  const email = normalizeEmail(rawEmail);
+  if (!isValidEmail(email)) {
+    return err_('INVALID_EMAIL', 'Please enter a valid email address.');
   }
 
-  // 2. Find first T_open >= T_clear.
-  const daysClearToOpen = (openSpec.dayIndex - clearSpec.dayIndex + 7) % 7;
-  let openDate = addCalendarDays_(clearDate.year, clearDate.month, clearDate.day, daysClearToOpen);
-  let tOpen = zonedWallClockToEpochMs(
-    openDate.year,
-    openDate.month,
-    openDate.day,
-    openSpec.hour,
-    openSpec.minute,
-    tz
-  );
-  if (tOpen < tClear) {
-    openDate = addCalendarDays_(openDate.year, openDate.month, openDate.day, 7);
-    tOpen = zonedWallClockToEpochMs(
-      openDate.year,
-      openDate.month,
-      openDate.day,
-      openSpec.hour,
-      openSpec.minute,
-      tz
-    );
+  const prof = lookupProfile_(email);
+  if (!prof.ok) {
+    return Object.assign(prof, { email: email, profileFormUrl: APP.PROFILE_FORM_URL });
   }
 
-  // 3. Find first T_close > T_open.
-  const daysOpenToClose = (closeSpec.dayIndex - openSpec.dayIndex + 7) % 7;
-  let closeDate = addCalendarDays_(openDate.year, openDate.month, openDate.day, daysOpenToClose);
-  let tClose = zonedWallClockToEpochMs(
-    closeDate.year,
-    closeDate.month,
-    closeDate.day,
-    closeSpec.hour,
-    closeSpec.minute,
-    tz
-  );
-  if (tClose <= tOpen) {
-    closeDate = addCalendarDays_(closeDate.year, closeDate.month, closeDate.day, 7);
-    tClose = zonedWallClockToEpochMs(
-      closeDate.year,
-      closeDate.month,
-      closeDate.day,
-      closeSpec.hour,
-      closeSpec.minute,
-      tz
-    );
-  }
-
-  // 4. Find first T_event >= T_close.
-  const daysCloseToEvent = (eventSpec.dayIndex - closeSpec.dayIndex + 7) % 7;
-  let eventDate = addCalendarDays_(closeDate.year, closeDate.month, closeDate.day, daysCloseToEvent);
-  let tEvent = zonedWallClockToEpochMs(
-    eventDate.year,
-    eventDate.month,
-    eventDate.day,
-    eventSpec.hour,
-    eventSpec.minute,
-    tz
-  );
-  if (tEvent < tClose) {
-    eventDate = addCalendarDays_(eventDate.year, eventDate.month, eventDate.day, 7);
-    tEvent = zonedWallClockToEpochMs(
-      eventDate.year,
-      eventDate.month,
-      eventDate.day,
-      eventSpec.hour,
-      eventSpec.minute,
-      tz
-    );
-  }
-
-  const nextClearDate = addCalendarDays_(clearDate.year, clearDate.month, clearDate.day, 7);
-  const tNextClear = zonedWallClockToEpochMs(
-    nextClearDate.year,
-    nextClearDate.month,
-    nextClearDate.day,
-    clearSpec.hour,
-    clearSpec.minute,
-    tz
-  );
-
-  let state = 'OPEN';
-  if (!rule.enabled) {
-    state = 'DISABLED';
-  } else if (nowMs < tOpen) {
-    state = 'PENDING';
-  } else if (nowMs >= tClose) {
-    state = 'CLOSED';
-  }
-
-  const eventDateStr =
-    String(eventDate.year).padStart(4, '0') +
-    '-' +
-    String(eventDate.month).padStart(2, '0') +
-    '-' +
-    String(eventDate.day).padStart(2, '0');
-  const cycleKey = eventDateStr + '_' + rule.sessionCode;
-
-  return {
-    cycleKey: cycleKey,
-    state: state,
-    tClear: tClear,
-    tOpen: tOpen,
-    tClose: tClose,
-    tEvent: tEvent,
-    tNextClear: tNextClear,
-    eventDisplay: formatZonedEpoch(tEvent, tz, 'EEE, MMM d, yyyy · h:mm a'),
-    openDisplay: formatZonedEpoch(tOpen, tz, 'EEE, MMM d · h:mm a'),
-    closeDisplay: formatZonedEpoch(tClose, tz, 'EEE, MMM d · h:mm a'),
-    clearDisplay: formatZonedEpoch(tNextClear, tz, 'EEE, MMM d · h:mm a'),
-  };
-}
-
-/**
- * Resolves dynamic team count (`2` vs `4`, or explicit integer override).
- * For MGSA pickup (10-13 players per team), 10..27 -> 2 teams, 28+ -> 4 teams.
- *
- * @param {number} playerCount
- * @param {string|number} teamCountMode
- * @return {number}
- */
-function resolveTeamCount(playerCount, teamCountMode) {
-  const modeStr = String(teamCountMode == null ? 'AUTO' : teamCountMode).trim().toUpperCase();
-  const parsed = parseInt(modeStr, 10);
-  if (isFinite(parsed) && parsed >= 2) {
-    return parsed;
-  }
-  return playerCount >= 28 ? 4 : 2;
-}
-
-/**
- * Multi-factor Balanced Team Optimizer:
- * 1. Deterministic sort: Goalkeepers first, then Skill_Level DESC, then 40+ DESC,
- *    then First_Submitted_At ASC (per TDD Section 2.3).
- * 2. Snake Draft across K teams (`0..K-1, K-1..0`), guaranteeing team size diff <= 1.
- * 3. Deterministic 1-for-1 Pairwise Swap Refinement minimizing weighted variance across
- *    Total Skill, Goalkeepers, 40+ count, Defenders, and Forwards while keeping exact sizes.
- *
- * @param {Array<Object>} activePlayers
- * @param {string|number} teamCountMode
- * @return {{ teamCount: number, teams: Array<Object> }}
- */
-function generateBalancedTeams(activePlayers, teamCountMode) {
-  const players = (activePlayers || []).map(function (p, idx) {
-    const posLower = String(p.positions || 'Any').toLowerCase();
-    const ageStr = String(p.ageGroup || '');
-    return {
-      rowIdx: p.rowIdx,
-      email: p.email || '',
-      phoneLast4: p.phoneLast4 || '',
-      name: p.name || 'Player',
-      skillLevel: isFinite(Number(p.skillLevel))
-        ? Number(p.skillLevel)
-        : APP_CONFIG.DEFAULTS.SKILL_FALLBACK,
-      ageGroup: ageStr,
-      is40Plus: ageStr.indexOf('40+') !== -1,
-      positions: String(p.positions || 'Any'),
-      isGK: posLower.indexOf('goalkeeper') !== -1 || posLower.indexOf('gk') !== -1,
-      isDef: posLower.indexOf('defense') !== -1 || posLower.indexOf('def') !== -1,
-      isFwd:
-        posLower.indexOf('forward') !== -1 ||
-        posLower.indexOf('striker') !== -1 ||
-        posLower.indexOf('fwd') !== -1,
-      submittedAtMs: isFinite(Number(p.submittedAtMs)) ? Number(p.submittedAtMs) : idx,
-    };
-  });
-
-  const K = resolveTeamCount(players.length, teamCountMode);
-
-  // Step 1: Deterministic ordering (GKs spread first, then Skill DESC, 40+ DESC, SubmittedAt ASC).
-  players.sort(function (a, b) {
-    if (a.isGK !== b.isGK) return a.isGK ? -1 : 1;
-    if (b.skillLevel !== a.skillLevel) return b.skillLevel - a.skillLevel;
-    if (a.is40Plus !== b.is40Plus) return a.is40Plus ? -1 : 1;
-    if (a.submittedAtMs !== b.submittedAtMs) return a.submittedAtMs - b.submittedAtMs;
-    return a.name.localeCompare(b.name);
-  });
-
-  const buckets = [];
-  for (let t = 0; t < K; t++) {
-    buckets.push([]);
-  }
-
-  // Step 2: Snake Draft (`0, 1, ..., K-1, K-1, ..., 1, 0`).
-  for (let i = 0; i < players.length; i++) {
-    const round = Math.floor(i / K);
-    const offset = i % K;
-    const teamIdx = round % 2 === 0 ? offset : K - 1 - offset;
-    buckets[teamIdx].push(players[i]);
-  }
-
-  // Step 3: Local 1-for-1 Swap Optimization (preserves exact team sizes).
-  let improved = true;
-  let guard = 0;
-  while (improved && guard < 80) {
-    improved = false;
-    guard++;
-    const baseCost = computeImbalanceCost_(buckets);
-
-    for (let t1 = 0; t1 < K; t1++) {
-      for (let t2 = t1 + 1; t2 < K; t2++) {
-        for (let i = 0; i < buckets[t1].length; i++) {
-          for (let j = 0; j < buckets[t2].length; j++) {
-            const tmp = buckets[t1][i];
-            buckets[t1][i] = buckets[t2][j];
-            buckets[t2][j] = tmp;
-
-            const newCost = computeImbalanceCost_(buckets);
-            if (newCost < baseCost - 1e-6) {
-              improved = true;
-              break;
-            } else {
-              // Revert swap
-              buckets[t2][j] = buckets[t1][i];
-              buckets[t1][i] = tmp;
-            }
-          }
-          if (improved) break;
-        }
-        if (improved) break;
-      }
-      if (improved) break;
+  let regStatus = 'NONE';
+  let sessionState = 'OPEN';
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const now = nowMs_(optNow);
+    const item = chooseSession_(loadSessions_(ss, now), sessionCode, now);
+    if (item && item.win.ok) {
+      sessionState = item.win.state;
+      regStatus = getRegStatus_(readRegistrations_(ss), item.win.cycleKey, item.rule.sessionCode, email);
     }
+  } catch (e) {
+    logError_('checkProfile', 'SERVER_ERROR', sessionCode, '', e);
   }
-
-  const teams = buckets.map(function (list, idx) {
-    let totalSkill = 0;
-    let count40Plus = 0;
-    let gkCount = 0;
-    for (let i = 0; i < list.length; i++) {
-      totalSkill += list[i].skillLevel;
-      if (list[i].is40Plus) count40Plus++;
-      if (list[i].isGK) gkCount++;
-    }
-    return {
-      name: 'Team ' + (idx + 1),
-      players: list,
-      count: list.length,
-      totalSkill: Math.round(totalSkill * 10) / 10,
-      avgSkill: list.length > 0 ? Math.round((totalSkill / list.length) * 100) / 100 : 0,
-      count40Plus: count40Plus,
-      gkCount: gkCount,
-    };
-  });
-
-  return { teamCount: K, teams: teams };
-}
-
-function computeImbalanceCost_(buckets) {
-  const K = buckets.length;
-  const skills = [];
-  const gks = [];
-  const age40s = [];
-  const defs = [];
-  const fwds = [];
-
-  for (let t = 0; t < K; t++) {
-    let s = 0;
-    let gk = 0;
-    let a40 = 0;
-    let d = 0;
-    let f = 0;
-    const team = buckets[t];
-    for (let i = 0; i < team.length; i++) {
-      // Normalize by team size when sizes differ by 1 so extra player doesn't skew skill average.
-      s += team[i].skillLevel;
-      if (team[i].isGK) gk++;
-      if (team[i].is40Plus) a40++;
-      if (team[i].isDef) d++;
-      if (team[i].isFwd) f++;
-    }
-    const avgS = team.length > 0 ? s / team.length : 0;
-    skills.push(avgS * 10);
-    gks.push(gk);
-    age40s.push(a40);
-    defs.push(d);
-    fwds.push(f);
-  }
-
-  return (
-    12 * variance_(skills) +
-    8 * variance_(gks) +
-    4 * variance_(age40s) +
-    2 * variance_(defs) +
-    2 * variance_(fwds)
-  );
-}
-
-function variance_(arr) {
-  if (!arr.length) return 0;
-  let sum = 0;
-  for (let i = 0; i < arr.length; i++) sum += arr[i];
-  const mean = sum / arr.length;
-  let sq = 0;
-  for (let i = 0; i < arr.length; i++) {
-    const diff = arr[i] - mean;
-    sq += diff * diff;
-  }
-  return sq / arr.length;
-}
-
-// ============================================================================
-// PAYLOAD BUILDER & SHEET READERS
-// ============================================================================
-
-function selectTargetSession_(evaluatedSessions, requestedCode, nowMs) {
-  if (!evaluatedSessions.length) return null;
-  const cleanCode = String(requestedCode || '').trim().toUpperCase();
-  if (cleanCode) {
-    for (let i = 0; i < evaluatedSessions.length; i++) {
-      if (evaluatedSessions[i].rule.sessionCode === cleanCode) {
-        return evaluatedSessions[i];
-      }
-    }
-  }
-
-  // Default to the session with the soonest upcoming T_event >= nowMs (or soonest T_next_clear).
-  const sorted = evaluatedSessions.slice().sort(function (a, b) {
-    const scoreA = a.window.tEvent >= nowMs - 2 * 3600000 ? a.window.tEvent : a.window.tNextClear;
-    const scoreB = b.window.tEvent >= nowMs - 2 * 3600000 ? b.window.tEvent : b.window.tNextClear;
-    return scoreA - scoreB;
-  });
-  return sorted[0];
-}
-
-function buildPagePayload_(ss, appCfg, evaluatedSessions, targetCode, rawEmail, nowDate, timeZone) {
-  const chosen = selectTargetSession_(evaluatedSessions, targetCode, nowDate.getTime());
-  const cycleKey = chosen.window.cycleKey;
-  const sessionCode = chosen.rule.sessionCode;
-
-  // Read Registrations for active & waitlist display (publicly safe: no emails or skill levels!).
-  const regSheet = ss.getSheetByName(APP_CONFIG.SHEETS.REGISTRATIONS);
-  const rLast = regSheet.getLastRow();
-  const rVals = rLast >= 2 ? regSheet.getRange(2, 1, rLast - 1, 12).getValues() : [];
-
-  const sessionRegs = [];
-  for (let i = 0; i < rVals.length; i++) {
-    if (String(rVals[i][0]) === cycleKey && String(rVals[i][1]) === sessionCode) {
-      sessionRegs.push(rVals[i]);
-    }
-  }
-
-  sessionRegs.sort(function (a, b) {
-    return (Number(a[10]) || 0) - (Number(b[10]) || 0);
-  });
-
-  const confirmedList = [];
-  const waitlistList = [];
-  for (let i = 0; i < sessionRegs.length; i++) {
-    const st = String(sessionRegs[i][8] || '');
-    const publicLabel = formatPublicPlayerLabel(sessionRegs[i][4], sessionRegs[i][3]);
-    if (st === 'ACTIVE') {
-      confirmedList.push({
-        order: confirmedList.length + 1,
-        name: publicLabel,
-        assignedTeam: String(sessionRegs[i][9] || ''),
-      });
-    } else if (st === 'WAITLIST') {
-      waitlistList.push({
-        order: waitlistList.length + 1,
-        name: publicLabel,
-      });
-    }
-  }
-
-  // Read Team_Results snapshot for (cycleKey, sessionCode).
-  const teamSheet = ss.getSheetByName(APP_CONFIG.SHEETS.TEAM_RESULTS);
-  const tLast = teamSheet.getLastRow();
-  const tVals = tLast >= 2 ? teamSheet.getRange(2, 1, tLast - 1, 10).getValues() : [];
-
-  let teamStatus = confirmedList.length >= chosen.rule.minTeamPlayers ? 'GROUPED' : 'UNGROUPED';
-  const teamsMap = {};
-  const teamOrder = [];
-
-  for (let i = 0; i < tVals.length; i++) {
-    if (String(tVals[i][0]) === cycleKey && String(tVals[i][1]) === sessionCode) {
-      const rowStatus = String(tVals[i][2] || '');
-      if (rowStatus === 'CANCELLED_UNDER_MIN') {
-        teamStatus = 'CANCELLED_UNDER_MIN';
-      } else if (rowStatus === 'GROUPED') {
-        teamStatus = 'GROUPED';
-        const tName = String(tVals[i][3] || 'Team');
-        if (!teamsMap[tName]) {
-          teamsMap[tName] = [];
-          teamOrder.push(tName);
-        }
-        teamsMap[tName].push({
-          order: Number(tVals[i][4]) || teamsMap[tName].length + 1,
-          name: String(tVals[i][5] || 'Player'),
-          position: String(tVals[i][6] || ''),
-        });
-      }
-    }
-  }
-
-  const teams = teamOrder.map(function (tName) {
-    return {
-      name: tName,
-      count: teamsMap[tName].length,
-      players: teamsMap[tName],
-    };
-  });
-
-  // Build optional userStatus if valid email was passed.
-  const cleanEmail = normalizeEmail(rawEmail);
-  let userStatus = null;
-  if (cleanEmail && isValidEmail(cleanEmail)) {
-    const profiles = loadProfilesMap_(appCfg.profileSheetId);
-    const prof = profiles[cleanEmail] || null;
-    const regInfo = getUserRegistrationStatus_(ss, cycleKey, sessionCode, cleanEmail);
-    userStatus = {
-      email: cleanEmail,
-      validEmail: true,
-      profileExists: Boolean(prof),
-      name: prof ? prof.displayName : '',
-      positions: prof ? prof.positions : '',
-      regStatus: regInfo.status,
-      assignedTeam: regInfo.assignedTeam,
-      waitlistPos: regInfo.waitlistPos,
-    };
-  }
-
-  const allSessions = evaluatedSessions.map(function (item) {
-    return {
-      sessionCode: item.rule.sessionCode,
-      sessionTitle: item.rule.sessionTitle,
-      state: item.window.state,
-      eventDisplay: item.window.eventDisplay,
-    };
-  });
-
-  const whatsappText = buildWhatsAppShareText_(
-    chosen.rule,
-    chosen.window,
-    confirmedList,
-    waitlistList,
-    teamStatus,
-    teams
-  );
 
   return {
     ok: true,
-    webAppUrl: getWebAppUrl_(),
-    profileFormUrl: appCfg.profileFormUrl,
-    allSessions: allSessions,
-    sessionMeta: {
-      sessionCode: chosen.rule.sessionCode,
-      sessionTitle: chosen.rule.sessionTitle,
-      location: chosen.rule.location,
-      cycleKey: cycleKey,
-      currentState: chosen.window.state,
-      eventTimeDisplay: chosen.window.eventDisplay,
-      openTimeDisplay: chosen.window.openDisplay,
-      closeTimeDisplay: chosen.window.closeDisplay,
-      clearTimeDisplay: chosen.window.clearDisplay,
-    },
-    rosterStats: {
-      activeCount: confirmedList.length,
-      waitlistCount: waitlistList.length,
-      minTeamPlayers: chosen.rule.minTeamPlayers,
-      maxDisplayPlayers: chosen.rule.maxCapacity,
-      enforceWaitlist: chosen.rule.enforceWaitlist,
-      teamStatus: teamStatus,
-      confirmedPlayers: confirmedList,
-      waitlistPlayers: waitlistList,
-      teams: teams,
-      whatsappText: whatsappText,
-    },
-    userStatus: userStatus,
+    email: email,
+    playerId: prof.profile.playerId,
+    profile: publicProfile_(prof.profile),
+    regStatus: regStatus,
+    sessionState: sessionState,
+    profileFormUrl: APP.PROFILE_FORM_URL,
   };
 }
 
-function buildWhatsAppShareText_(rule, win, confirmed, waitlist, teamStatus, teams) {
-  const lines = [
-    '⚽ ' + rule.sessionTitle,
-    '📅 ' + win.eventDisplay,
-    '📍 ' + (rule.location || 'TBD'),
-    '⏰ Sign-up Deadline: ' + win.closeDisplay,
-    '👥 Signed Up: ' +
-      confirmed.length +
-      ' / ' +
-      rule.maxCapacity +
-      ' (Min ' +
-      rule.minTeamPlayers +
-      ' for teams)',
-    '',
-  ];
-
-  if (teamStatus === 'GROUPED' && teams.length > 0) {
-    lines.push('✅ BALANCED TEAMS:');
-    for (let t = 0; t < teams.length; t++) {
-      lines.push('');
-      lines.push(teams[t].name + ' (' + teams[t].count + '):');
-      for (let p = 0; p < teams[t].players.length; p++) {
-        const pl = teams[t].players[p];
-        lines.push(pl.order + '. ' + pl.name);
-      }
-    }
-  } else {
-    lines.push('📋 Confirmed (' + confirmed.length + '):');
-    if (confirmed.length === 0) {
-      lines.push('(No sign-ups yet)');
-    } else {
-      for (let i = 0; i < confirmed.length; i++) {
-        lines.push(confirmed[i].order + '. ' + confirmed[i].name);
-      }
-    }
-  }
-
-  if (waitlist.length > 0) {
-    lines.push('');
-    lines.push('⏳ Waitlist (' + waitlist.length + '):');
-    for (let w = 0; w < waitlist.length; w++) {
-      lines.push(waitlist[w].order + '. ' + waitlist[w].name);
-    }
-  }
-
-  return lines.join('\n');
+/** §14.3 Submit */
+function submitRegistration(sessionCode, rawEmail, optNow) {
+  return mutateRegistration_('SUBMIT', sessionCode, rawEmail, optNow);
 }
 
-function getUserRegistrationStatus_(ss, cycleKey, sessionCode, email) {
-  const regSheet = ss.getSheetByName(APP_CONFIG.SHEETS.REGISTRATIONS);
-  const lastRow = regSheet.getLastRow();
-  if (lastRow < 2) return { status: 'NONE', assignedTeam: '', waitlistPos: 0 };
-
-  const vals = regSheet.getRange(2, 1, lastRow - 1, 12).getValues();
-  const waitlistEmails = [];
-  let found = null;
-
-  const matching = vals.filter(function (r) {
-    return String(r[0]) === cycleKey && String(r[1]) === sessionCode;
-  });
-  matching.sort(function (a, b) {
-    return (Number(a[10]) || 0) - (Number(b[10]) || 0);
-  });
-
-  for (let i = 0; i < matching.length; i++) {
-    const rEmail = normalizeEmail(matching[i][2]);
-    const st = String(matching[i][8] || '');
-    if (st === 'WAITLIST') waitlistEmails.push(rEmail);
-    if (rEmail === email) found = matching[i];
-  }
-
-  if (!found) return { status: 'NONE', assignedTeam: '', waitlistPos: 0 };
-  const st = String(found[8] || 'NONE');
-  return {
-    status: st,
-    assignedTeam: String(found[9] || ''),
-    waitlistPos: st === 'WAITLIST' ? waitlistEmails.indexOf(email) + 1 : 0,
-  };
+/** §14.4 Cancel */
+function cancelRegistration(sessionCode, rawEmail, optNow) {
+  return mutateRegistration_('CANCEL', sessionCode, rawEmail, optNow);
 }
 
-/**
- * Reads `Profile_Master` (`Profiles` tab or Google Form `Form Responses 1` tab).
- * Deduplicates by normalized `@gmail.com`, keeping the latest row per TDD Section 3.1.
- *
- * @param {string} profileSheetId
- * @return {Object<string, Object>}
- */
-function loadProfilesMap_(profileSheetId) {
-  if (!profileSheetId) return {};
-  let dbSs;
-  try {
-    dbSs = SpreadsheetApp.openById(profileSheetId);
-  } catch (err) {
-    Logger.log('Failed to open Profile_Master (%s): %s', profileSheetId, err);
-    return {};
-  }
-
-  const sheet =
-    dbSs.getSheetByName('Profiles') ||
-    dbSs.getSheetByName('Form Responses 1') ||
-    dbSs.getSheets()[0];
-  if (!sheet) return {};
-
-  const lastRow = sheet.getLastRow();
-  const lastCol = sheet.getLastColumn();
-  if (lastRow < 2 || lastCol < 2) return {};
-
-  const values = sheet.getRange(1, 1, lastRow, lastCol).getValues();
-  return parseProfileRows(values);
-}
-
-/**
- * Pure parser for `Profile_Master` 2D sheet values (supports both TDD 4-column `Profiles`
- * schema and rich Google Form `Player Profile & Skill Survey` columns).
- *
- * @param {Array<Array<*>>} values
- * @return {Object<string, Object>}
- */
-function parseProfileRows(values) {
-  if (!Array.isArray(values) || values.length < 2) return {};
-  const headers = values[0].map(function (h) {
-    return String(h || '').trim().toLowerCase();
-  });
-
-  const col = {
-    email: -1,
-    fullName: -1,
-    preferredName: -1,
-    phone: -1,
-    ageGroup: -1,
-    skill: -1,
-    positions: -1,
-  };
-
-  for (let c = 0; c < headers.length; c++) {
-    const h = headers[c];
-    if (col.email === -1 && (h.indexOf('email') !== -1 || h.indexOf('gmail') !== -1)) {
-      col.email = c;
-    } else if (
-      col.preferredName === -1 &&
-      (h.indexOf('preferred') !== -1 || h.indexOf('whatsapp') !== -1 || h.indexOf('nickname') !== -1)
-    ) {
-      col.preferredName = c;
-    } else if (col.fullName === -1 && h.indexOf('name') !== -1) {
-      col.fullName = c;
-    } else if (col.phone === -1 && h.indexOf('phone') !== -1) {
-      col.phone = c;
-    } else if (col.ageGroup === -1 && h.indexOf('age') !== -1) {
-      col.ageGroup = c;
-    } else if (col.skill === -1 && h.indexOf('skill') !== -1) {
-      col.skill = c;
-    } else if (col.positions === -1 && h.indexOf('position') !== -1) {
-      col.positions = c;
-    }
-  }
-
-  // Fallback to TDD Table 3.1 column order: [Timestamp, Email, Name, Skill_Level]
-  if (col.email === -1) col.email = 1;
-  if (col.fullName === -1 && col.preferredName === -1) col.fullName = 2;
-  if (col.skill === -1 && headers.length >= 4) col.skill = 3;
-
-  const map = {};
-  for (let r = 1; r < values.length; r++) {
-    const row = values[r];
-    if (!row) continue;
-    const email = normalizeEmail(row[col.email]);
-    if (!isValidEmail(email)) continue;
-
-    const pref = col.preferredName !== -1 ? String(row[col.preferredName] || '').trim() : '';
-    const full = col.fullName !== -1 ? String(row[col.fullName] || '').trim() : '';
-    const displayName = pref || full || email.split('@')[0];
-
-    const phoneNorm = col.phone !== -1 ? normalizePhone(row[col.phone]) : '';
-    const phoneLast4 = phoneNorm.length >= 4 ? phoneNorm.slice(-4) : '';
-
-    const rawSkill = col.skill !== -1 ? Number(row[col.skill]) : NaN;
-    const skillLevel =
-      isFinite(rawSkill) && rawSkill > 0 ? rawSkill : APP_CONFIG.DEFAULTS.SKILL_FALLBACK;
-
-    const ageGroup = col.ageGroup !== -1 ? String(row[col.ageGroup] || '').trim() : '';
-    const positions = col.positions !== -1 ? String(row[col.positions] || 'Any').trim() || 'Any' : 'Any';
-
-    // Latest row wins when duplicate @gmail.com entries exist.
-    map[email] = {
-      email: email,
-      displayName: displayName,
-      fullName: full || displayName,
-      phoneLast4: phoneLast4,
-      skillLevel: skillLevel,
-      ageGroup: ageGroup,
-      positions: positions,
-    };
-  }
-  return map;
-}
-
-function readAppConfig_(ss) {
-  const sheet = ss.getSheetByName(APP_CONFIG.SHEETS.APP_CONFIG);
-  const out = {
-    profileSheetId: APP_CONFIG.DEFAULTS.PROFILE_SHEET_ID,
-    profileFormUrl: APP_CONFIG.DEFAULTS.PROFILE_FORM_URL,
-  };
-  if (!sheet || sheet.getLastRow() < 2) return out;
-
-  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getValues();
-  for (let i = 0; i < rows.length; i++) {
-    const key = String(rows[i][0] || '').trim().toUpperCase();
-    const val = String(rows[i][1] || '').trim();
-    if (key === 'PROFILE_SHEET_ID' && val) out.profileSheetId = val;
-    if (key === 'PROFILE_FORM_URL' && val) out.profileFormUrl = val;
-  }
-  return out;
-}
-
-function readScheduleRules_(ss) {
-  const sheet = ss.getSheetByName(APP_CONFIG.SHEETS.SCHEDULE_RULES);
-  const lastRow = sheet.getLastRow();
-  if (lastRow < 2) return [];
-
-  const rows = sheet.getRange(2, 1, lastRow - 1, 14).getValues();
-  const out = [];
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i];
-    const code = String(r[0] || '').trim().toUpperCase();
-    if (!code) continue;
-
-    const enabledVal = r[2];
-    const enabled =
-      enabledVal === true || String(enabledVal).trim().toUpperCase() === 'TRUE';
-
-    const enforceVal = r[10];
-    const enforceWaitlist =
-      enforceVal === '' || enforceVal == null
-        ? true
-        : enforceVal === true || String(enforceVal).trim().toUpperCase() === 'TRUE';
-
-    out.push({
-      sheetRow: i + 2,
-      sessionCode: code,
-      sessionTitle: String(r[1] || code).trim(),
-      enabled: enabled,
-      location: String(r[3] || 'TBD').trim(),
-      clearRule: String(r[4] || 'Wed 19:30').trim(),
-      openRule: String(r[5] || 'Wed 19:30').trim(),
-      closeRule: String(r[6] || 'Wed 16:30').trim(),
-      eventRule: String(r[7] || 'Wed 17:30').trim(),
-      minTeamPlayers: Math.max(2, parseInt(r[8], 10) || APP_CONFIG.DEFAULTS.MIN_TEAM_PLAYERS),
-      maxCapacity: Math.max(1, parseInt(r[9], 10) || APP_CONFIG.DEFAULTS.MAX_CAPACITY),
-      enforceWaitlist: enforceWaitlist,
-      teamCountMode: String(r[11] || APP_CONFIG.DEFAULTS.TEAM_COUNT_MODE).trim(),
-      activeCycleKey: String(r[12] || '').trim(),
-      currentState: String(r[13] || '').trim(),
-    });
-  }
-  return out;
-}
-
-// ============================================================================
-// SHEET LAYOUT INITIALIZATION
-// ============================================================================
-
-function ensureAppSheets_(ss) {
-  setupAppConfigSheet_(ss);
-  setupScheduleRulesSheet_(ss);
-  setupRegistrationsSheet_(ss);
-  setupTeamResultsSheet_(ss);
-  setupSessionSummarySheet_(ss);
-}
-
-function setupAppConfigSheet_(ss) {
-  let sheet = ss.getSheetByName(APP_CONFIG.SHEETS.APP_CONFIG);
-  if (!sheet) {
-    sheet = ss.insertSheet(APP_CONFIG.SHEETS.APP_CONFIG, 0);
-  }
-  if (sheet.getRange('A1').getValue() === '') {
-    sheet.getRange('A1:C1').setValues([['Key', 'Value', 'Description']]);
-    sheet.getRange('A1:C1').setBackground('#1a73e8').setFontColor('#ffffff').setFontWeight('bold');
-    sheet.getRange('A2:C3').setValues([
-      [
-        'PROFILE_SHEET_ID',
-        APP_CONFIG.DEFAULTS.PROFILE_SHEET_ID,
-        'Standalone Google Sheet ID of Profile_Master (Player Database Master)',
-      ],
-      [
-        'PROFILE_FORM_URL',
-        APP_CONFIG.DEFAULTS.PROFILE_FORM_URL,
-        'One-time Player Profile & Skill Survey link shown when profile is missing',
-      ],
-    ]);
-    sheet.setFrozenRows(1);
-    sheet.setColumnWidth(1, 180);
-    sheet.setColumnWidth(2, 420);
-    sheet.setColumnWidth(3, 400);
-  }
-}
-
-function setupScheduleRulesSheet_(ss) {
-  let sheet = ss.getSheetByName(APP_CONFIG.SHEETS.SCHEDULE_RULES);
-  if (!sheet) {
-    sheet = ss.insertSheet(APP_CONFIG.SHEETS.SCHEDULE_RULES, 1);
-  }
-  if (sheet.getRange('A1').getValue() === '') {
-    const headers = [
-      'Session_Code',
-      'Session_Title',
-      'Enabled',
-      'Location',
-      'Clear_Rule',
-      'Open_Rule',
-      'Close_Rule',
-      'Event_Rule',
-      'Min_Team_Players',
-      'Max_Display_Players',
-      'Enforce_Waitlist',
-      'Team_Count_Mode',
-      'Active_Cycle_Key',
-      'Current_State',
-    ];
-    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-    sheet
-      .getRange(1, 1, 1, headers.length)
-      .setBackground('#188038')
-      .setFontColor('#ffffff')
-      .setFontWeight('bold');
-
-    const defaultRows = APP_CONFIG.DEFAULT_SESSIONS.map(function (s) {
-      return [
-        s.sessionCode,
-        s.sessionTitle,
-        s.enabled,
-        s.location,
-        s.clearRule,
-        s.openRule,
-        s.closeRule,
-        s.eventRule,
-        s.minTeamPlayers,
-        s.maxCapacity,
-        s.enforceWaitlist,
-        s.teamCountMode,
-        '',
-        '',
-      ];
-    });
-    sheet.getRange(2, 1, defaultRows.length, headers.length).setValues(defaultRows);
-    sheet.getRange(2, 1, defaultRows.length, 12).setBackground('#fff8e1');
-    sheet.getRange(2, 13, defaultRows.length, 2).setBackground('#f1f3f4');
-    sheet.setFrozenRows(1);
-  }
-}
-
-function setupRegistrationsSheet_(ss) {
-  let sheet = ss.getSheetByName(APP_CONFIG.SHEETS.REGISTRATIONS);
-  if (!sheet) {
-    sheet = ss.insertSheet(APP_CONFIG.SHEETS.REGISTRATIONS, 2);
-  }
-  if (sheet.getRange('A1').getValue() === '') {
-    const headers = [
-      'Cycle_Key',
-      'Session_Code',
-      'Email',
-      'Phone_Last4',
-      'Name',
-      'Skill_Level',
-      'Age_Group',
-      'Positions',
-      'Status',
-      'Assigned_Team',
-      'First_Submitted_At_Ms',
-      'Updated_At',
-    ];
-    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-    sheet
-      .getRange(1, 1, 1, headers.length)
-      .setBackground('#3c4043')
-      .setFontColor('#ffffff')
-      .setFontWeight('bold');
-    sheet.setFrozenRows(1);
-  }
-}
-
-function setupTeamResultsSheet_(ss) {
-  let sheet = ss.getSheetByName(APP_CONFIG.SHEETS.TEAM_RESULTS);
-  if (!sheet) {
-    sheet = ss.insertSheet(APP_CONFIG.SHEETS.TEAM_RESULTS, 3);
-  }
-  if (sheet.getRange('A1').getValue() === '') {
-    const headers = [
-      'Cycle_Key',
-      'Session_Code',
-      'Team_Status',
-      'Team_Name',
-      'Player_Order',
-      'Player_Name',
-      'Positions',
-      'Age_Group',
-      'Skill_Level',
-      'Generated_At',
-    ];
-    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-    sheet
-      .getRange(1, 1, 1, headers.length)
-      .setBackground('#1a73e8')
-      .setFontColor('#ffffff')
-      .setFontWeight('bold');
-    sheet.setFrozenRows(1);
-  }
-}
-
-function setupSessionSummarySheet_(ss) {
-  let sheet = ss.getSheetByName(APP_CONFIG.SHEETS.SESSION_SUMMARY);
-  if (!sheet) {
-    sheet = ss.insertSheet(APP_CONFIG.SHEETS.SESSION_SUMMARY, 4);
-  }
-  if (sheet.getRange('A1').getValue() === '') {
-    const headers = [
-      'Cycle_Key',
-      'Event_Date',
-      'Session_Code',
-      'Session_Title',
-      'Location',
-      'Confirmed_Count',
-      'Waitlist_Count',
-      'Max_Capacity',
-      'Team_Count',
-      'Archived_At',
-    ];
-    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-    sheet
-      .getRange(1, 1, 1, headers.length)
-      .setBackground('#1a73e8')
-      .setFontColor('#ffffff')
-      .setFontWeight('bold');
-    sheet.setFrozenRows(1);
-  }
-}
-
-// ============================================================================
-// TIMEZONE, LOCK & UI UTILITIES (WORKS IN BOTH APPS SCRIPT V8 & NODE TESTS)
-// ============================================================================
-
-function getAppTimeZone_(ss) {
-  if (ss && typeof ss.getSpreadsheetTimeZone === 'function') {
-    const tz = ss.getSpreadsheetTimeZone();
-    if (tz) return tz;
-  }
-  return APP_CONFIG.TIME_ZONE;
-}
-
-function getZonedParts_(epochMs, timeZone) {
-  const d = new Date(epochMs);
-  const dtf = new Intl.DateTimeFormat('en-US', {
-    timeZone: timeZone || APP_CONFIG.TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    weekday: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  });
-  const parts = dtf.formatToParts(d);
-  const map = {};
-  for (let i = 0; i < parts.length; i++) {
-    map[parts[i].type] = parts[i].value;
-  }
-  let hour = parseInt(map.hour, 10);
-  if (hour === 24) hour = 0;
-  const wkIdx = APP_CONFIG.SHORT_DAYS.indexOf(map.weekday);
-  return {
-    year: parseInt(map.year, 10),
-    month: parseInt(map.month, 10),
-    day: parseInt(map.day, 10),
-    weekday: wkIdx !== -1 ? wkIdx : d.getUTCDay(),
-    hour: hour,
-    minute: parseInt(map.minute, 10),
-    second: parseInt(map.second, 10),
-  };
-}
-
-function addCalendarDays_(year, month, day, deltaDays) {
-  const utc = new Date(Date.UTC(year, month - 1, day + deltaDays, 12, 0, 0));
-  return {
-    year: utc.getUTCFullYear(),
-    month: utc.getUTCMonth() + 1,
-    day: utc.getUTCDate(),
-  };
-}
-
-/**
- * Converts a wall-clock date/time in `timeZone` into exact UTC epoch ms (DST-accurate).
- */
-function zonedWallClockToEpochMs(year, month, day, hour, minute, timeZone) {
-  const tz = timeZone || APP_CONFIG.TIME_ZONE;
-  const targetUtcLike = Date.UTC(year, month - 1, day, hour, minute, 0);
-  let guess = targetUtcLike;
-
-  for (let pass = 0; pass < 2; pass++) {
-    const actual = getZonedParts_(guess, tz);
-    const actualUtcLike = Date.UTC(
-      actual.year,
-      actual.month - 1,
-      actual.day,
-      actual.hour,
-      actual.minute,
-      0
-    );
-    const diff = targetUtcLike - actualUtcLike;
-    guess += diff;
-  }
-  return guess;
-}
-
-function formatZonedEpoch(epochMs, timeZone, pattern) {
-  const tz = timeZone || APP_CONFIG.TIME_ZONE;
-  if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.formatDate === 'function') {
-    return Utilities.formatDate(new Date(epochMs), tz, pattern);
-  }
-  const p = getZonedParts_(epochMs, tz);
-  if (pattern === 'yyyy-MM-dd HH:mm:ss') {
-    return (
-      String(p.year).padStart(4, '0') +
-      '-' +
-      String(p.month).padStart(2, '0') +
-      '-' +
-      String(p.day).padStart(2, '0') +
-      ' ' +
-      String(p.hour).padStart(2, '0') +
-      ':' +
-      String(p.minute).padStart(2, '0') +
-      ':' +
-      String(p.second).padStart(2, '0')
-    );
-  }
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }).format(new Date(epochMs));
-}
-
-function withScriptLock_(fn) {
+/** §14.5 Rebuild (backend maintenance — never touches Manual_Teams) */
+function rebuildTeams(sessionCode, cycleKey, optNow) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(APP_CONFIG.LOCK_TIMEOUT_MS);
+  if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
+    return err_('LOCK_TIMEOUT', 'System busy. Please retry.');
+  }
   try {
-    return fn();
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const now = nowMs_(optNow);
+    const sessions = loadSessions_(ss, now);
+    const item = findSession_(sessions, sessionCode);
+    if (!item) return err_('SCHEDULE_CONFIG_ERROR', 'Unknown session: ' + sessionCode);
+    if (!item.win.ok) return err_('SCHEDULE_CONFIG_ERROR', item.win.error);
+    const ck = cycleKey || item.win.cycleKey;
+    const profiles = loadProfiles_();
+    reconcileAndRebuildInternal_(ss, item.rule, item.win, ck, now, profiles.ok ? profiles : null, 'REBUILD');
+    return { ok: true, sessionCode: item.rule.sessionCode, cycleKey: ck };
   } finally {
     lock.releaseLock();
   }
 }
 
-function getWebAppUrl_() {
-  try {
-    if (typeof ScriptApp !== 'undefined' && ScriptApp.getService) {
-      return ScriptApp.getService().getUrl() || '';
+function rebuildAllCurrentTeams() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const now = Date.now();
+  const done = [];
+  loadSessions_(ss, now).forEach(function (s) {
+    if (s.rule.enabled && s.win.ok) {
+      const res = rebuildTeams(s.rule.sessionCode, s.win.cycleKey, now);
+      if (res.ok) done.push(s.win.cycleKey);
     }
-  } catch (_) {}
+  });
+  alertOrLog_('Rebuilt: ' + (done.join(', ') || '(none)'), 'Rebuild Teams');
+}
+
+// ============================================================================
+// TRANSACTIONAL REGISTRATION ENGINE (§7, §8, §15)
+// ============================================================================
+
+function mutateRegistration_(action, sessionCode, rawEmail, optNow) {
+  const email = normalizeEmail(rawEmail);
+  if (!isValidEmail(email)) {
+    return err_('INVALID_EMAIL', 'Please enter a valid email address.');
+  }
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
+    return err_('LOCK_TIMEOUT', 'The system is busy. Please retry in a few seconds.');
+  }
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const now = nowMs_(optNow);
+    const sessions = loadSessions_(ss, now);
+    const item = findSession_(sessions, sessionCode);
+    if (!item) return err_('SCHEDULE_CONFIG_ERROR', 'Session not found.');
+    if (!item.win.ok) return err_('SCHEDULE_CONFIG_ERROR', item.win.error);
+
+    const rule = item.rule;
+    const win = item.win;
+    const cycleKey = win.cycleKey;
+    const code = rule.sessionCode;
+
+    if (win.state === 'PENDING') {
+      return err_('REGISTRATION_NOT_OPEN', 'Registration opens at ' + win.openDisplay + '.', {
+        payload: buildPayload_(ss, sessions, item, now),
+      });
+    }
+    if (win.state !== 'OPEN') {
+      return err_('REGISTRATION_CLOSED', 'Registration Closed (' + win.closeDisplay + ').', {
+        payload: buildPayload_(ss, sessions, item, now),
+      });
+    }
+
+    const prof = lookupProfile_(email);
+    if (!prof.ok) {
+      return Object.assign(prof, { email: email, profileFormUrl: APP.PROFILE_FORM_URL });
+    }
+
+    const regs = readRegistrations_(ss);
+    const matches = regs.rows.filter(function (r) {
+      return r.v.Cycle_Key === cycleKey && r.v.Session_Code === code && r.v.Email === email;
+    });
+    if (matches.length > 1) {
+      logError_('mutateRegistration_', 'DUPLICATE_REGISTRATION_ROWS', code, cycleKey, null);
+      return err_('DUPLICATE_REGISTRATION_ROWS', 'Duplicate registration rows detected. Please contact an administrator.');
+    }
+
+    const existing = matches[0] || null;
+    const nowDate = new Date(now);
+    let mutationKind = 'NOOP';
+
+    if (action === 'SUBMIT') {
+      const p = prof.profile;
+      const currentCycleRows = regs.rows.filter(function (r) {
+        return r.v.Cycle_Key === cycleKey && r.v.Session_Code === code;
+      });
+      const currentEligible = currentCycleRows.filter(function (r) {
+        return r.v.Status === 'ACTIVE' || r.v.Status === 'WAITLIST';
+      });
+      const currentActive = currentCycleRows.filter(function (r) {
+        return r.v.Status === 'ACTIVE';
+      });
+
+      if (!existing) {
+        const nextEligibleCount = currentEligible.length + 1;
+        const phaseB = isGenerationEligible_(win, rule, now, nextEligibleCount);
+        const cap = phaseB ? calculateCapacity(nextEligibleCount, rule).capacity : Infinity;
+        const startStatus = !phaseB || currentActive.length < cap ? 'ACTIVE' : 'WAITLIST';
+
+        appendRow_(regs, {
+          Cycle_Key: cycleKey,
+          Session_Code: code,
+          Player_ID: p.playerId,
+          Email: email,
+          Preferred_Name: p.name,
+          Age_Group: p.ageGroup,
+          Skill_Level: p.effectiveSkill,
+          Preferred_Position: p.positions.join(', '),
+          Status: startStatus,
+          First_Submitted_At: nowDate,
+          Queue_Entered_At: startStatus === 'WAITLIST' ? nowDate : '',
+          Updated_At: nowDate,
+        });
+        mutationKind = 'SUBMIT';
+      } else if (existing.v.Status === 'CANCELLED') {
+        const nextEligibleCount = currentEligible.length + 1;
+        const phaseB = isGenerationEligible_(win, rule, now, nextEligibleCount);
+        const cap = phaseB ? calculateCapacity(nextEligibleCount, rule).capacity : Infinity;
+        const nextStatus = !phaseB || currentActive.length < cap ? 'ACTIVE' : 'WAITLIST';
+
+        setCells_(regs.sheet, existing.rowNum, regs.map, {
+          Player_ID: p.playerId,
+          Preferred_Name: p.name,
+          Age_Group: p.ageGroup,
+          Skill_Level: p.effectiveSkill,
+          Preferred_Position: p.positions.join(', '),
+          Status: nextStatus,
+          Queue_Entered_At: nextStatus === 'WAITLIST' ? nowDate : '',
+          Updated_At: nowDate,
+        });
+        mutationKind = 'SUBMIT';
+      } else {
+        // Already ACTIVE or WAITLIST: idempotent (§7.6)
+        mutationKind = 'IDEMPOTENT';
+      }
+    } else if (action === 'CANCEL') {
+      if (existing && (existing.v.Status === 'ACTIVE' || existing.v.Status === 'WAITLIST')) {
+        const wasActive = existing.v.Status === 'ACTIVE';
+        setCells_(regs.sheet, existing.rowNum, regs.map, {
+          Status: 'CANCELLED',
+          Queue_Entered_At: '',
+          Updated_At: nowDate,
+        });
+        mutationKind = wasActive ? 'CANCEL_ACTIVE' : 'CANCEL_WAITLIST';
+      }
+    }
+
+    let teamStatus = 'OK';
+    try {
+      reconcileAndRebuildInternal_(ss, rule, win, cycleKey, now, prof.source, mutationKind);
+    } catch (e) {
+      teamStatus = 'REBUILD_REQUIRED';
+      logError_('mutateRegistration_', 'TEAM_BOARD_ERROR', code, cycleKey, e);
+    }
+
+    return {
+      ok: true,
+      action: action,
+      registrationStatus: 'SUCCESS',
+      teamStatus: teamStatus,
+      regStatus: getRegStatus_(readRegistrations_(ss), cycleKey, code, email),
+      payload: buildPayload_(ss, sessions, item, now),
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Reconciles ACTIVE / WAITLIST allocations (FIFO promotion on capacity increase or
+ * ACTIVE cancellation; excess ACTIVE demotion on capacity decrease) and updates ONLY
+ * All_Players and Auto_Teams in Team_Board. Never touches Manual_Teams.
+ */
+function reconcileAndRebuildInternal_(ss, rule, win, cycleKey, nowMs, profiles, triggerKind) {
+  const regs = readRegistrations_(ss);
+  const nowDate = new Date(nowMs);
+  const code = rule.sessionCode;
+
+  // Sync latest Profile_Master fields for non-cancelled rows in this cycle.
+  const eligibleRows = [];
+  regs.rows.forEach(function (r) {
+    if (r.v.Cycle_Key !== cycleKey || r.v.Session_Code !== code) return;
+    if (r.v.Status !== 'ACTIVE' && r.v.Status !== 'WAITLIST') return;
+
+    const list = profiles && profiles.byEmail[r.v.Email];
+    if (list && list.length === 1 && list[0].valid) {
+      const p = list[0];
+      const fresh = {
+        Player_ID: p.playerId,
+        Preferred_Name: p.name,
+        Age_Group: p.ageGroup,
+        Skill_Level: p.effectiveSkill,
+        Preferred_Position: p.positions.join(', '),
+      };
+      const changed = {};
+      Object.keys(fresh).forEach(function (k) {
+        if (String(r.v[k]) !== String(fresh[k])) changed[k] = fresh[k];
+      });
+      if (Object.keys(changed).length) {
+        setCells_(regs.sheet, r.rowNum, regs.map, changed);
+        Object.assign(r.v, changed);
+      }
+    }
+    eligibleRows.push(r);
+  });
+
+  const eligibleCount = eligibleRows.length;
+  const phaseB = isGenerationEligible_(win, rule, nowMs, eligibleCount);
+  const capInfo = calculateCapacity(eligibleCount, rule);
+
+  if (phaseB) {
+    const activeRows = eligibleRows.filter(function (r) {
+      return r.v.Status === 'ACTIVE';
+    });
+    const waitlistRows = eligibleRows.filter(function (r) {
+      return r.v.Status === 'WAITLIST';
+    });
+
+    // Promote from WAITLIST if ACTIVE < capacity (except when a WAITLIST player alone cancelled,
+    // though in that case ACTIVE is already at capacity unless config increased).
+    if (activeRows.length < capInfo.capacity && waitlistRows.length > 0 && triggerKind !== 'CANCEL_WAITLIST') {
+      waitlistRows.sort(compareWaitlistFifo_);
+      const slots = capInfo.capacity - activeRows.length;
+      for (let i = 0; i < Math.min(slots, waitlistRows.length); i++) {
+        const w = waitlistRows[i];
+        setCells_(regs.sheet, w.rowNum, regs.map, {
+          Status: 'ACTIVE',
+          Queue_Entered_At: '',
+          Updated_At: nowDate,
+        });
+        w.v.Status = 'ACTIVE';
+        w.v.Queue_Entered_At = '';
+        activeRows.push(w);
+      }
+    }
+
+    // Demote excess ACTIVE to WAITLIST if ACTIVE > capacity (§8.8).
+    if (activeRows.length > capInfo.capacity) {
+      activeRows.sort(compareFirstSubmitted_);
+      const excess = activeRows.slice(capInfo.capacity);
+      for (let i = 0; i < excess.length; i++) {
+        const ex = excess[i];
+        setCells_(regs.sheet, ex.rowNum, regs.map, {
+          Status: 'WAITLIST',
+          Queue_Entered_At: nowDate,
+          Updated_At: nowDate,
+        });
+        ex.v.Status = 'WAITLIST';
+        ex.v.Queue_Entered_At = nowDate;
+      }
+    }
+  }
+
+  const finalActive = eligibleRows
+    .filter(function (r) {
+      return r.v.Status === 'ACTIVE';
+    })
+    .map(toPlayerObj_)
+    .sort(comparePlayerFirst_);
+
+  const finalWaitlist = eligibleRows
+    .filter(function (r) {
+      return r.v.Status === 'WAITLIST';
+    })
+    .map(toPlayerObj_)
+    .sort(comparePlayerWaitlist_);
+
+  const auto = evaluateAutoTeams(finalActive, finalWaitlist, rule, win, nowMs);
+  writeBoardAutoColumns_(
+    ss,
+    cycleKey,
+    code,
+    formatAllPlayersText_(finalActive, finalWaitlist),
+    formatAutoTeamsText_(auto)
+  );
+}
+
+// ============================================================================
+// PAYLOAD BUILDER (§11, §14.1)
+// ============================================================================
+
+function buildPayload_(ss, sessions, item, nowMs) {
+  const rule = item.rule;
+  const win = item.win;
+  const regs = readRegistrations_(ss);
+  const cycleRows = regs.rows.filter(function (r) {
+    return r.v.Cycle_Key === win.cycleKey && r.v.Session_Code === rule.sessionCode;
+  });
+
+  const active = cycleRows
+    .filter(function (r) {
+      return r.v.Status === 'ACTIVE';
+    })
+    .map(toPlayerObj_)
+    .sort(comparePlayerFirst_);
+
+  const waitlist = cycleRows
+    .filter(function (r) {
+      return r.v.Status === 'WAITLIST';
+    })
+    .map(toPlayerObj_)
+    .sort(comparePlayerWaitlist_);
+
+  const eligibleCount = active.length + waitlist.length;
+  const capInfo = calculateCapacity(eligibleCount, rule);
+  const auto = evaluateAutoTeams(active, waitlist, rule, win, nowMs);
+  const manualCell = readManualTeams_(ss, win.cycleKey, rule.sessionCode);
+  const manual = validateManualTeams(manualCell, active, capInfo.teamCount);
+
+  const otherSessions = sessions
+    .filter(function (s) {
+      return s !== item && s.rule.enabled && s.win.ok && s.win.visible;
+    })
+    .sort(function (a, b) {
+      return a.win.tEvent - b.win.tEvent;
+    })
+    .map(function (s) {
+      return {
+        sessionCode: s.rule.sessionCode,
+        sessionTitle: s.rule.sessionTitle,
+        state: s.win.state,
+        eventDisplay: s.win.eventDisplay,
+      };
+    });
+
+  return {
+    ok: true,
+    profileFormUrl: APP.PROFILE_FORM_URL,
+    sessionMeta: {
+      sessionCode: rule.sessionCode,
+      sessionTitle: rule.sessionTitle,
+      location: rule.location || 'TBD',
+      cycleKey: win.cycleKey,
+      state: win.state,
+      eventDisplay: win.eventDisplay,
+      openDisplay: win.openDisplay,
+      closeDisplay: win.closeDisplay,
+      generationDisplay: win.generationDisplay,
+    },
+    otherSessions: otherSessions,
+    rosterStats: {
+      activeCount: active.length,
+      waitlistCount: waitlist.length,
+      eligibleCount: eligibleCount,
+      minTeamPlayers: rule.minTeamPlayers,
+      playersPerTeam: rule.playersPerTeam,
+      teamCount: capInfo.teamCount,
+      capacity: capInfo.capacity,
+      teamCountThreshold: rule.teamCountThreshold,
+    },
+    allPlayers: {
+      active: active.map(function (p, i) {
+        return { order: i + 1, name: p.name };
+      }),
+      waitlist: waitlist.map(function (p, i) {
+        return { order: i + 1, name: p.name };
+      }),
+    },
+    autoTeams: publicAutoTeams_(auto),
+    manualTeams: publicManualTeams_(manual),
+  };
+}
+
+function publicAutoTeams_(auto) {
+  if (auto.status !== 'GROUPED') {
+    return {
+      status: auto.status,
+      message: auto.message,
+      activeCount: auto.activeCount,
+      minTeamPlayers: auto.minTeamPlayers,
+      waitlist: auto.waitlist.map(function (p, i) {
+        return { order: i + 1, name: p.name };
+      }),
+    };
+  }
+  return {
+    status: 'GROUPED',
+    teamCount: auto.teamCount,
+    teams: auto.teams.map(publicTeam_),
+    waitlist: auto.waitlist.map(function (p, i) {
+      return { order: i + 1, name: p.name };
+    }),
+  };
+}
+
+function publicTeam_(t) {
+  return {
+    name: t.name,
+    count: t.count,
+    skillTotal: t.skillTotal,
+    players: t.players.map(function (p) {
+      return p.name;
+    }),
+  };
+}
+
+function publicManualTeams_(m) {
+  if (m.status === 'VALID') {
+    return { status: 'VALID', teams: m.teams.map(publicTeam_) };
+  }
+  if (m.status === 'NEEDS_REVIEW') {
+    return { status: 'NEEDS_REVIEW', code: m.code, issues: m.issues, text: m.sanitizedText };
+  }
+  return { status: 'EMPTY' };
+}
+
+function publicProfile_(p) {
+  return {
+    playerId: p.playerId,
+    name: p.name,
+    skillLevel: p.effectiveSkill,
+    ageGroup: APP.AGE_DISPLAY[p.ageGroup] || p.ageGroup,
+    position: p.positions
+      .map(function (c) {
+        return APP.POSITION_DISPLAY[c] || c;
+      })
+      .join(', '),
+  };
+}
+
+// ============================================================================
+// PURE BUSINESS LOGIC: CAPACITY, TEAM GENERATION, PROFILE PARSING, MANUAL CHECK
+// ============================================================================
+
+function normalizeEmail(raw) {
+  return String(raw == null ? '' : raw).trim().toLowerCase();
+}
+
+function isValidEmail(raw) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizeEmail(raw));
+}
+
+function normalizeAgeGroup(raw) {
+  const s = String(raw == null ? '' : raw).trim().toUpperCase().replace(/\s+/g, '');
+  if (s === 'UNDER_30' || /^UNDER30$/.test(s)) return 'UNDER_30';
+  if (s === '30_39' || /^30[-–—]39$/.test(s)) return '30_39';
+  if (s === '40_PLUS' || s === '40+') return '40_PLUS';
   return '';
+}
+
+function normalizePositions(raw) {
+  const lookup = {
+    FORWARDSTRIKER: 'FORWARD_STRIKER', FORWARD: 'FORWARD_STRIKER', STRIKER: 'FORWARD_STRIKER',
+    MIDFIELD: 'MIDFIELD', MIDFIELDER: 'MIDFIELD',
+    DEFENSE: 'DEFENSE', DEFENCE: 'DEFENSE', DEFENDER: 'DEFENSE',
+    GOALKEEPER: 'GOALKEEPER', GK: 'GOALKEEPER', KEEPER: 'GOALKEEPER',
+    ANYFLEXIBLE: 'ANY_FLEXIBLE', ANY: 'ANY_FLEXIBLE', FLEXIBLE: 'ANY_FLEXIBLE',
+  };
+  const tokens = String(raw == null ? '' : raw)
+    .split(/[,;\n]/)
+    .map(function (t) {
+      return t.trim();
+    })
+    .filter(Boolean);
+  const codes = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const code = lookup[tokens[i].toUpperCase().replace(/[^A-Z]/g, '')];
+    if (!code) return { ok: false, codes: [] };
+    if (codes.indexOf(code) === -1) codes.push(code);
+  }
+  return { ok: codes.length > 0, codes: codes };
+}
+
+/** §8.2 & §8.3: Dynamic Team_Count (2 or 4, never 3) and Capacity = Team_Count * Players_Per_Team */
+function calculateCapacity(eligibleCount, rule) {
+  const threshold = rule.teamCountThreshold || 40;
+  const defaultTeams = rule.defaultTeamCount === 4 ? 4 : 2;
+  const teamCount = eligibleCount >= threshold ? 4 : defaultTeams;
+  return {
+    teamCount: teamCount,
+    capacity: teamCount * rule.playersPerTeam,
+  };
+}
+
+/** §8.1 & §9.1: Generation trigger requires BOTH delay elapsed AND eligible >= Min_Team_Players */
+function isGenerationEligible_(win, rule, nowMs, eligibleCount) {
+  return nowMs >= win.tGeneration && eligibleCount >= rule.minTeamPlayers;
+}
+
+/** §9.1–§9.6: Evaluate eligibility & run deterministic Snake Draft (2 or 4 teams). */
+function evaluateAutoTeams(activePlayers, waitlistPlayers, rule, win, nowMs) {
+  const active = activePlayers || [];
+  const waitlist = waitlistPlayers || [];
+  const eligibleCount = active.length + waitlist.length;
+
+  if (nowMs < win.tGeneration) {
+    return {
+      status: 'BEFORE_GENERATION_TIME',
+      message: 'Automatic team generation starts at ' + win.generationDisplay + '.',
+      activeCount: active.length,
+      minTeamPlayers: rule.minTeamPlayers,
+      waitlist: waitlist,
+    };
+  }
+
+  if (active.length < rule.minTeamPlayers) {
+    return {
+      status: win.state === 'CLOSED' ? 'INSUFFICIENT_CLOSED' : 'INSUFFICIENT_OPEN',
+      message:
+        win.state === 'CLOSED'
+          ? 'Insufficient players. Awaiting administrator decision.'
+          : 'Insufficient players for automatic team generation',
+      activeCount: active.length,
+      minTeamPlayers: rule.minTeamPlayers,
+      waitlist: waitlist,
+    };
+  }
+
+  const capInfo = calculateCapacity(eligibleCount, rule);
+  const draft = generateSnakeDraftTeams(active, capInfo.teamCount);
+  return {
+    status: 'GROUPED',
+    teamCount: capInfo.teamCount,
+    teams: draft.teams,
+    waitlist: waitlist,
+  };
+}
+
+/**
+ * §9.4–§9.6: Sort ACTIVE by Skill DESC, First_Submitted_At ASC, Email ASC.
+ * Snake Draft: 2 teams (A, B, B, A...) or 4 teams (A, B, C, D, D, C, B, A...).
+ */
+function generateSnakeDraftTeams(activePlayers, teamCount) {
+  const K = teamCount === 4 ? 4 : 2;
+  const labels = K === 4 ? APP.TEAM_LABELS_4 : APP.TEAM_LABELS_2;
+  const sorted = (activePlayers || []).slice().sort(function (a, b) {
+    if (b.skill !== a.skill) return b.skill - a.skill;
+    if (a.firstMs !== b.firstMs) return a.firstMs - b.firstMs;
+    return a.email < b.email ? -1 : a.email > b.email ? 1 : 0;
+  });
+
+  const buckets = [];
+  for (let t = 0; t < K; t++) buckets.push([]);
+
+  for (let i = 0; i < sorted.length; i++) {
+    const round = Math.floor(i / K);
+    const offset = i % K;
+    const teamIdx = round % 2 === 0 ? offset : K - 1 - offset;
+    buckets[teamIdx].push(sorted[i]);
+  }
+
+  const teams = buckets.map(function (players, idx) {
+    let total = 0;
+    players.forEach(function (p) {
+      total += Number(p.skill) || 0;
+    });
+    return {
+      name: labels[idx],
+      players: players,
+      count: players.length,
+      skillTotal: total,
+    };
+  });
+  return { teamCount: K, teams: teams };
+}
+
+/**
+ * §6.1–§6.7: Parses Profile_Master rows (supports Profiles schema & Form Responses 1).
+ * Effective Skill = Skill_Level_Audit || Skill_Level_Self.
+ * Keeps all rows per email so duplicates trigger PROFILE_DUPLICATE.
+ */
+function parseProfileRows(values) {
+  const byEmail = {};
+  if (!Array.isArray(values) || values.length < 2) return { byEmail: byEmail };
+
+  const col = {
+    playerId: -1,
+    email: -1,
+    name: -1,
+    age: -1,
+    skillSelf: -1,
+    skillAudit: -1,
+    position: -1,
+  };
+
+  values[0].forEach(function (h, c) {
+    const s = String(h || '').trim().toLowerCase();
+    if (!s) return;
+    if (col.playerId === -1 && (s === 'player_id' || s === 'player id')) col.playerId = c;
+    else if (col.skillAudit === -1 && s.indexOf('audit') !== -1) col.skillAudit = c;
+    else if (col.skillSelf === -1 && s.indexOf('skill') !== -1) col.skillSelf = c;
+    else if (col.position === -1 && s.indexOf('position') !== -1) col.position = c;
+    else if (col.email === -1 && s.indexOf('email') !== -1) col.email = c;
+    else if (col.age === -1 && s.indexOf('age') !== -1) col.age = c;
+    else if (col.name === -1 && (s.indexOf('preferred') !== -1 || s.indexOf('whatsapp') !== -1 || s === 'name')) {
+      col.name = c;
+    }
+  });
+  if (col.email === -1) return { byEmail: byEmail };
+
+  for (let r = 1; r < values.length; r++) {
+    const row = values[r] || [];
+    const email = normalizeEmail(row[col.email]);
+    if (!email) continue;
+
+    const rawId = col.playerId !== -1 ? String(row[col.playerId] || '').trim() : '';
+    const playerId = rawId || 'P-' + simpleHash_(email);
+    const name = col.name !== -1 ? String(row[col.name] || '').trim() : '';
+    const ageGroup = col.age !== -1 ? normalizeAgeGroup(row[col.age]) : '';
+
+    const selfNum = col.skillSelf !== -1 ? Number(row[col.skillSelf]) : NaN;
+    const skillSelf = Number.isInteger(selfNum) && selfNum >= 1 && selfNum <= 5 ? selfNum : 0;
+
+    const auditRaw = col.skillAudit !== -1 ? row[col.skillAudit] : '';
+    const auditNum = auditRaw !== '' && auditRaw != null ? Number(auditRaw) : NaN;
+    const skillAudit = Number.isInteger(auditNum) && auditNum >= 1 && auditNum <= 5 ? auditNum : null;
+    const effectiveSkill = skillAudit !== null ? skillAudit : skillSelf;
+
+    const pos = col.position !== -1 ? normalizePositions(row[col.position]) : { ok: false, codes: [] };
+
+    const problems = [];
+    if (!isValidEmail(email)) problems.push('email');
+    if (!name) problems.push('preferred name');
+    if (!ageGroup) problems.push('age group');
+    if (!effectiveSkill) problems.push('skill level');
+    if (!pos.ok) problems.push('position');
+
+    (byEmail[email] = byEmail[email] || []).push({
+      playerId: playerId,
+      email: email,
+      name: name,
+      ageGroup: ageGroup,
+      skillSelf: skillSelf,
+      skillAudit: skillAudit,
+      effectiveSkill: effectiveSkill,
+      positions: pos.codes,
+      valid: problems.length === 0,
+      problems: problems,
+    });
+  }
+  return { byEmail: byEmail };
+}
+
+/**
+ * §10.4 & §10.6: Read-only validation of Manual_Teams cell.
+ * Supports Team A / Team B (and Team C / Team D for 4 teams), plus White/Dark aliases.
+ */
+function validateManualTeams(rawText, activePlayers, expectedTeamCount) {
+  const text = String(rawText == null ? '' : rawText).trim();
+  if (!text) return { status: 'EMPTY' };
+
+  const byEmail = {};
+  (activePlayers || []).forEach(function (p) {
+    byEmail[p.email] = p;
+  });
+
+  const teamsMap = {};
+  const teamOrder = [];
+  const seen = {};
+  const issues = [];
+  let currentTeam = null;
+
+  text.split(/\r?\n/).forEach(function (line) {
+    const l = line.trim();
+    if (!l) return;
+    const headerNorm = l.toLowerCase().replace(/[:：]\s*$/, '').trim();
+
+    let teamHeader = null;
+    if (/^team\s*a$/.test(headerNorm) || /^white(\s+team)?$/.test(headerNorm)) teamHeader = 'Team A';
+    else if (/^team\s*b$/.test(headerNorm) || /^dark(\s+team)?$/.test(headerNorm)) teamHeader = 'Team B';
+    else if (/^team\s*c$/.test(headerNorm)) teamHeader = 'Team C';
+    else if (/^team\s*d$/.test(headerNorm)) teamHeader = 'Team D';
+
+    if (teamHeader) {
+      currentTeam = teamHeader;
+      if (!teamsMap[teamHeader]) {
+        teamsMap[teamHeader] = [];
+        teamOrder.push(teamHeader);
+      }
+      return;
+    }
+
+    const label = safeLabel_(l);
+    const m = l.match(/[^\s|<>(),]+@[^\s|<>(),]+\.[^\s|<>(),]+/);
+    if (!currentTeam) {
+      // Allow non-email location notes above teams only if clearly not a player line;
+      // otherwise flag players outside a team section.
+      if (m) issues.push('Player listed outside a team section: ' + label);
+      return;
+    }
+    if (!m) {
+      // Allow optional field/location note line like "Location: Field #2" inside a team section
+      if (/^(location|field|pitch)\s*[:：]/i.test(l)) return;
+      issues.push('Line without email: ' + label);
+      return;
+    }
+
+    const em = normalizeEmail(m[0]);
+    if (seen[em]) {
+      issues.push('Player listed more than once: ' + label);
+      return;
+    }
+    seen[em] = true;
+
+    if (!byEmail[em]) {
+      issues.push('Not in current ACTIVE roster: ' + label);
+      return;
+    }
+    teamsMap[currentTeam].push(byEmail[em]);
+  });
+
+  (activePlayers || []).forEach(function (p) {
+    if (!seen[p.email]) issues.push('Missing ACTIVE player: ' + p.name);
+  });
+
+  const requiredTeams = expectedTeamCount === 4 ? APP.TEAM_LABELS_4 : APP.TEAM_LABELS_2;
+  requiredTeams.forEach(function (tName) {
+    if (!teamsMap[tName] || teamsMap[tName].length === 0) {
+      issues.push('Missing or empty ' + tName + '.');
+    }
+  });
+
+  if (issues.length > 0) {
+    return {
+      status: 'NEEDS_REVIEW',
+      code: 'MANUAL_ROSTER_NEEDS_REVIEW',
+      issues: issues,
+      sanitizedText: stripEmails_(text),
+    };
+  }
+
+  const teams = teamOrder.map(function (tName) {
+    const players = teamsMap[tName];
+    let total = 0;
+    players.forEach(function (p) {
+      total += Number(p.skill) || 0;
+    });
+    return { name: tName, players: players, count: players.length, skillTotal: total };
+  });
+
+  return { status: 'VALID', teams: teams };
+}
+
+function safeLabel_(line) {
+  const name = String(line.split('|')[0] || '').trim();
+  return name && name.indexOf('@') === -1 ? name : 'unnamed player';
+}
+
+function stripEmails_(text) {
+  return text
+    .split(/\r?\n/)
+    .map(function (l) {
+      return l.replace(/\s*\|?\s*[^\s|<>(),]+@[^\s|<>(),]+/g, '').trim();
+    })
+    .join('\n');
+}
+
+function formatAllPlayersText_(active, waitlist) {
+  const lines = ['ACTIVE (' + active.length + '):'];
+  if (!active.length) lines.push('(none)');
+  else {
+    active.forEach(function (p, i) {
+      lines.push(i + 1 + '. ' + p.name + ' | ' + p.email);
+    });
+  }
+  if (waitlist.length) {
+    lines.push('', 'WAITLIST (' + waitlist.length + '):');
+    waitlist.forEach(function (p, i) {
+      lines.push(i + 1 + '. ' + p.name + ' | ' + p.email);
+    });
+  }
+  return lines.join('\n');
+}
+
+function formatAutoTeamsText_(auto) {
+  if (auto.status !== 'GROUPED') {
+    const lines = [auto.message + ' (' + auto.activeCount + ' / ' + auto.minTeamPlayers + ')'];
+    if (auto.waitlist && auto.waitlist.length) {
+      lines.push('', 'WAITLIST (' + auto.waitlist.length + '):');
+      auto.waitlist.forEach(function (p, i) {
+        lines.push(i + 1 + '. ' + p.name + ' | ' + p.email);
+      });
+    }
+    return lines.join('\n');
+  }
+
+  const lines = ['Teams: ' + auto.teamCount];
+  auto.teams.forEach(function (t) {
+    lines.push('', t.name + ' (' + t.count + ', Skill Total ' + t.skillTotal + '):');
+    t.players.forEach(function (p) {
+      lines.push(p.name + ' | ' + p.email);
+    });
+  });
+
+  if (auto.waitlist && auto.waitlist.length) {
+    lines.push('', 'WAITLIST (' + auto.waitlist.length + '):');
+    auto.waitlist.forEach(function (p, i) {
+      lines.push(i + 1 + '. ' + p.name + ' | ' + p.email);
+    });
+  }
+  return lines.join('\n');
+}
+
+// ============================================================================
+// SCHEDULE & CYCLE ENGINE (§5, DST-safe America/Toronto + Ad-Hoc Sessions)
+// ============================================================================
+
+function parseRuleValue(value, fieldName, timeZone) {
+  const tz = timeZone || APP.TIME_ZONE;
+  if (value instanceof Date || Object.prototype.toString.call(value) === '[object Date]') {
+    return { kind: 'ABS', ms: value.getTime() };
+  }
+  const raw = String(value == null ? '' : value).trim();
+  if (!raw) return null;
+  const s = raw.replace(/^next\s+/i, '');
+
+  const abs = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T]+(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?)?$/i);
+  if (abs) {
+    const hm = to24h_(abs[4] || '0', abs[5] || '0', abs[6], fieldName, raw);
+    return { kind: 'ABS', ms: zonedWallClockToEpochMs(+abs[1], +abs[2], +abs[3], hm.hour, hm.minute, tz) };
+  }
+
+  const wk = s.match(/^([a-zA-Z]+)\.?\s+(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+  if (wk) {
+    const token = wk[1].toLowerCase();
+    let dayIndex = -1;
+    for (let i = 0; i < 7; i++) {
+      if (APP.WEEKDAYS[i].toLowerCase() === token || APP.SHORT_DAYS[i].toLowerCase() === token) dayIndex = i;
+    }
+    if (dayIndex !== -1) {
+      const hm = to24h_(wk[2], wk[3] || '0', wk[4], fieldName, raw);
+      return { kind: 'WEEKLY', dayIndex: dayIndex, hour: hm.hour, minute: hm.minute };
+    }
+  }
+  throw configError_(fieldName + ' "' + raw + '" is invalid. Use "Wed 17:30" or "2026-12-10 18:00".');
+}
+
+function to24h_(h, m, meridiem, fieldName, raw) {
+  let hour = parseInt(h, 10);
+  const minute = parseInt(m, 10);
+  const mer = meridiem ? meridiem.toUpperCase() : '';
+  if (mer === 'PM' && hour < 12) hour += 12;
+  if (mer === 'AM' && hour === 12) hour = 0;
+  if (!(hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59)) {
+    throw configError_(fieldName + ' "' + raw + '" has an invalid time.');
+  }
+  return { hour: hour, minute: minute };
+}
+
+function computeCycleWindow(rule, nowMs, timeZone) {
+  const tz = timeZone || APP.TIME_ZONE;
+  try {
+    if (!Number.isInteger(rule.playersPerTeam) || rule.playersPerTeam < 1) {
+      throw configError_('Players_Per_Team must be a positive integer.');
+    }
+    const clear = parseRuleValue(rule.clearRule, 'Clear_Rule', tz);
+    const open = parseRuleValue(rule.openRule, 'Open_Rule', tz);
+    const close = parseRuleValue(rule.closeRule, 'Close_Rule', tz);
+    const event = parseRuleValue(rule.eventRule, 'Event_Rule', tz);
+    if (!open || !close || !event) throw configError_('Open_Rule, Close_Rule, and Event_Rule are required.');
+
+    let w;
+    if (event.kind === 'ABS') {
+      if (open.kind !== 'ABS' || close.kind !== 'ABS' || (clear && clear.kind !== 'ABS')) {
+        throw configError_('One-time sessions require dates (e.g. "2026-12-10 18:00") in all rule columns.');
+      }
+      const tClear = clear ? clear.ms : open.ms;
+      w = {
+        oneTime: true,
+        tClear: tClear,
+        tOpen: open.ms,
+        tClose: close.ms,
+        tEvent: event.ms,
+        tNextClear: event.ms + APP.ONE_TIME_GRACE_MS,
+      };
+      if (tClear > w.tOpen) throw configError_('Clear_Rule cannot be after Open_Rule.');
+      w.visible = nowMs >= tClear && nowMs < w.tNextClear;
+    } else {
+      if (!clear || clear.kind !== 'WEEKLY' || open.kind !== 'WEEKLY' || close.kind !== 'WEEKLY') {
+        throw configError_('Weekly sessions require weekday rules (e.g. "Wed 17:30") in all rule columns.');
+      }
+      w = weeklyWindow_(clear, open, close, event, nowMs, tz);
+      w.oneTime = false;
+      w.visible = true;
+      if (w.tEvent > w.tNextClear) throw configError_('Event_Rule must occur before the next Clear_Rule.');
+    }
+
+    if (!(w.tOpen < w.tClose && w.tClose <= w.tEvent)) {
+      throw configError_('Schedule must satisfy T_open < T_close <= T_event.');
+    }
+
+    const delayMin = Math.max(0, Number(rule.teamGenerationDelayMinutes) || 0);
+    w.tGeneration = w.tOpen + delayMin * 60000;
+
+    const d = getZonedParts_(w.tClear, tz);
+    w.cycleKey =
+      String(d.year) + String(d.month).padStart(2, '0') + String(d.day).padStart(2, '0') + '-' + rule.sessionCode;
+    w.state = nowMs < w.tOpen ? 'PENDING' : nowMs < w.tClose ? 'OPEN' : 'CLOSED';
+    w.eventDisplay = formatZonedEpoch(w.tEvent, tz, 'EEE, MMM d · h:mm a');
+    w.openDisplay = formatZonedEpoch(w.tOpen, tz, 'EEE, MMM d · h:mm a');
+    w.closeDisplay = formatZonedEpoch(w.tClose, tz, 'EEE, MMM d · h:mm a');
+    w.generationDisplay = formatZonedEpoch(w.tGeneration, tz, 'EEE, MMM d · h:mm a');
+    w.ok = true;
+    return w;
+  } catch (e) {
+    return { ok: false, code: 'SCHEDULE_CONFIG_ERROR', error: rule.sessionCode + ': ' + (e.message || e) };
+  }
+}
+
+function weeklyWindow_(clear, open, close, event, nowMs, tz) {
+  const at = function (date, spec) {
+    return zonedWallClockToEpochMs(date.year, date.month, date.day, spec.hour, spec.minute, tz);
+  };
+  const now = getZonedParts_(nowMs, tz);
+
+  let clearDate = addCalendarDays_(now.year, now.month, now.day, -((now.weekday - clear.dayIndex + 7) % 7));
+  let tClear = at(clearDate, clear);
+  if (tClear > nowMs) {
+    clearDate = addCalendarDays_(clearDate.year, clearDate.month, clearDate.day, -7);
+    tClear = at(clearDate, clear);
+  }
+
+  const nextAfter = function (fromDate, fromDay, spec, tFrom, strict) {
+    let date = addCalendarDays_(fromDate.year, fromDate.month, fromDate.day, (spec.dayIndex - fromDay + 7) % 7);
+    let t = at(date, spec);
+    if (strict ? t <= tFrom : t < tFrom) {
+      date = addCalendarDays_(date.year, date.month, date.day, 7);
+      t = at(date, spec);
+    }
+    return { date: date, t: t };
+  };
+
+  const o = nextAfter(clearDate, clear.dayIndex, open, tClear, false);
+  const c = nextAfter(o.date, open.dayIndex, close, o.t, true);
+  const ev = nextAfter(c.date, close.dayIndex, event, c.t, false);
+  const nextClearDate = addCalendarDays_(clearDate.year, clearDate.month, clearDate.day, 7);
+
+  return {
+    tClear: tClear,
+    tOpen: o.t,
+    tClose: c.t,
+    tEvent: ev.t,
+    tNextClear: at(nextClearDate, clear),
+  };
+}
+
+function configError_(msg) {
+  const e = new Error(msg);
+  e.code = 'SCHEDULE_CONFIG_ERROR';
+  return e;
+}
+
+function loadSessions_(ss, nowMs) {
+  const rules = readScheduleRules_(ss);
+  const counts = {};
+  rules.forEach(function (r) {
+    counts[r.sessionCode] = (counts[r.sessionCode] || 0) + 1;
+  });
+  return rules.map(function (r) {
+    const win =
+      counts[r.sessionCode] > 1
+        ? { ok: false, code: 'SCHEDULE_CONFIG_ERROR', error: 'Duplicate Session_Code: ' + r.sessionCode }
+        : computeCycleWindow(r, nowMs, APP.TIME_ZONE);
+    return { rule: r, win: win };
+  });
+}
+
+function findSession_(sessions, code) {
+  const c = String(code || '').trim().toUpperCase();
+  for (let i = 0; i < sessions.length; i++) {
+    if (sessions[i].rule.sessionCode === c && sessions[i].rule.enabled) return sessions[i];
+  }
+  return null;
+}
+
+function chooseSession_(sessions, code, nowMs) {
+  const requested = findSession_(sessions, code);
+  if (requested) return requested;
+  const visible = sessions.filter(function (s) {
+    return s.rule.enabled && s.win.ok && s.win.visible;
+  });
+  if (!visible.length) {
+    return sessions.filter(function (s) {
+      return s.rule.enabled && !s.win.ok;
+    })[0] || null;
+  }
+  const score = function (s) {
+    return nowMs < s.win.tEvent + APP.ONE_TIME_GRACE_MS ? s.win.tEvent : s.win.tNextClear;
+  };
+  visible.sort(function (a, b) {
+    return score(a) - score(b);
+  });
+  return visible[0];
+}
+
+// ============================================================================
+// SHEET READ / WRITE HELPERS
+// ============================================================================
+
+function readScheduleRules_(ss) {
+  const sheet = ss.getSheetByName(APP.SHEETS.SCHEDULE);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const map = headerMap_(sheet);
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+  const get = function (row, name) {
+    return map[name] ? row[map[name] - 1] : '';
+  };
+  const out = [];
+  rows.forEach(function (row) {
+    const code = String(get(row, 'Session_Code') || '').trim().toUpperCase();
+    if (!code) return;
+    const en = get(row, 'Enabled');
+    const ppt = Number(get(row, 'Players_Per_Team'));
+    const delayRaw = get(row, 'Team_Generation_Delay_Minutes');
+    const delayVal = delayRaw === '' || delayRaw == null ? 120 : Number(delayRaw);
+
+    out.push({
+      sessionCode: code,
+      sessionTitle: String(get(row, 'Session_Title') || code).trim(),
+      enabled: en === true || String(en).trim().toUpperCase() === 'TRUE',
+      location: String(get(row, 'Location') || 'TBD').trim(),
+      clearRule: get(row, 'Clear_Rule'),
+      openRule: get(row, 'Open_Rule'),
+      closeRule: get(row, 'Close_Rule'),
+      eventRule: get(row, 'Event_Rule'),
+      minTeamPlayers: Math.max(2, parseInt(get(row, 'Min_Team_Players'), 10) || 10),
+      playersPerTeam: Number.isInteger(ppt) ? ppt : NaN,
+      teamCountThreshold: Math.max(4, parseInt(get(row, 'Team_Count_Threshold'), 10) || 40),
+      defaultTeamCount: parseInt(get(row, 'Default_Team_Count'), 10) === 4 ? 4 : 2,
+      teamGenerationDelayMinutes: isFinite(delayVal) && delayVal >= 0 ? delayVal : 120,
+    });
+  });
+  return out;
+}
+
+function readRegistrations_(ss) {
+  const sheet = ss.getSheetByName(APP.SHEETS.REG);
+  const map = headerMap_(sheet);
+  const last = sheet.getLastRow();
+  const rows = [];
+  if (last >= 2) {
+    const values = sheet.getRange(2, 1, last - 1, Math.max(sheet.getLastColumn(), APP.REG_HEADERS.length)).getValues();
+    values.forEach(function (row, i) {
+      const v = {};
+      APP.REG_HEADERS.forEach(function (h) {
+        v[h] = map[h] ? row[map[h] - 1] : '';
+      });
+      v.Cycle_Key = String(v.Cycle_Key || '');
+      v.Session_Code = String(v.Session_Code || '');
+      v.Email = normalizeEmail(v.Email);
+      v.Status = String(v.Status || '').trim().toUpperCase();
+      if (v.Cycle_Key) rows.push({ rowNum: i + 2, v: v });
+    });
+  }
+  return { sheet: sheet, map: map, rows: rows };
+}
+
+function toPlayerObj_(r) {
+  return {
+    playerId: String(r.v.Player_ID || ''),
+    email: r.v.Email,
+    name: String(r.v.Preferred_Name || '').trim() || 'Player',
+    skill: Number(r.v.Skill_Level) || 0,
+    firstMs: toEpochMs_(r.v.First_Submitted_At),
+    queueMs: toEpochMs_(r.v.Queue_Entered_At),
+  };
+}
+
+function compareFirstSubmitted_(a, b) {
+  const ta = toEpochMs_(a.v.First_Submitted_At);
+  const tb = toEpochMs_(b.v.First_Submitted_At);
+  if (ta !== tb) return ta - tb;
+  return a.v.Email < b.v.Email ? -1 : a.v.Email > b.v.Email ? 1 : 0;
+}
+
+function compareWaitlistFifo_(a, b) {
+  const ta = toEpochMs_(a.v.Queue_Entered_At) || toEpochMs_(a.v.First_Submitted_At);
+  const tb = toEpochMs_(b.v.Queue_Entered_At) || toEpochMs_(b.v.First_Submitted_At);
+  if (ta !== tb) return ta - tb;
+  return a.v.Email < b.v.Email ? -1 : a.v.Email > b.v.Email ? 1 : 0;
+}
+
+function comparePlayerFirst_(a, b) {
+  if (a.firstMs !== b.firstMs) return a.firstMs - b.firstMs;
+  return a.email < b.email ? -1 : a.email > b.email ? 1 : 0;
+}
+
+function comparePlayerWaitlist_(a, b) {
+  const ta = a.queueMs || a.firstMs;
+  const tb = b.queueMs || b.firstMs;
+  if (ta !== tb) return ta - tb;
+  return a.email < b.email ? -1 : a.email > b.email ? 1 : 0;
+}
+
+function getRegStatus_(regs, cycleKey, code, email) {
+  for (let i = 0; i < regs.rows.length; i++) {
+    const v = regs.rows[i].v;
+    if (v.Cycle_Key === cycleKey && v.Session_Code === code && v.Email === email) return v.Status || 'NONE';
+  }
+  return 'NONE';
+}
+
+function appendRow_(regs, obj) {
+  const row = APP.REG_HEADERS.map(function () {
+    return '';
+  });
+  Object.keys(obj).forEach(function (k) {
+    if (regs.map[k]) row[regs.map[k] - 1] = obj[k];
+  });
+  regs.sheet.getRange(Math.max(regs.sheet.getLastRow() + 1, 2), 1, 1, row.length).setValues([row]);
+}
+
+function setCells_(sheet, rowNum, map, obj) {
+  Object.keys(obj).forEach(function (k) {
+    if (map[k]) sheet.getRange(rowNum, map[k]).setValue(obj[k]);
+  });
+}
+
+function findBoardRow_(sheet, map, cycleKey, code) {
+  const last = sheet.getLastRow();
+  if (last < 2) return -1;
+  const keys = sheet.getRange(2, map.Cycle_Key, last - 1, 1).getValues();
+  const codes = sheet.getRange(2, map.Session_Code, last - 1, 1).getValues();
+  const hits = [];
+  for (let i = 0; i < keys.length; i++) {
+    if (String(keys[i][0]) === cycleKey && String(codes[i][0]) === code) hits.push(i + 2);
+  }
+  if (hits.length > 1) {
+    const e = new Error('Duplicate Team_Board rows for ' + cycleKey);
+    e.code = 'TEAM_BOARD_ERROR';
+    throw e;
+  }
+  return hits.length ? hits[0] : -1;
+}
+
+/** §10.5: Strictly writes ONLY All_Players and Auto_Teams cells (never Manual_Teams). */
+function writeBoardAutoColumns_(ss, cycleKey, code, allText, autoText) {
+  const sheet = ss.getSheetByName(APP.SHEETS.BOARD);
+  const map = headerMap_(sheet);
+  if (!map.Cycle_Key || !map.Session_Code || !map.All_Players || !map.Auto_Teams) {
+    const e = new Error('Team_Board headers missing.');
+    e.code = 'TEAM_BOARD_ERROR';
+    throw e;
+  }
+  let row = findBoardRow_(sheet, map, cycleKey, code);
+  if (row === -1) {
+    row = Math.max(sheet.getLastRow() + 1, 2);
+    sheet.getRange(row, map.Cycle_Key).setValue(cycleKey);
+    sheet.getRange(row, map.Session_Code).setValue(code);
+  }
+  sheet.getRange(row, map.All_Players).setValue(allText);
+  sheet.getRange(row, map.Auto_Teams).setValue(autoText);
+}
+
+function readManualTeams_(ss, cycleKey, code) {
+  const sheet = ss.getSheetByName(APP.SHEETS.BOARD);
+  const map = headerMap_(sheet);
+  if (!map.Manual_Teams) return '';
+  try {
+    const row = findBoardRow_(sheet, map, cycleKey, code);
+    return row === -1 ? '' : sheet.getRange(row, map.Manual_Teams).getValue();
+  } catch (e) {
+    return '';
+  }
+}
+
+/** §13.1: Ensure Team_Board row exists and trigger generation if delay just elapsed. */
+function ensureBoardUpToDate_(ss, item, nowMs) {
+  const sheet = ss.getSheetByName(APP.SHEETS.BOARD);
+  if (!sheet) return;
+  const map = headerMap_(sheet);
+  if (!map.Cycle_Key) return;
+
+  let needsRebuild = false;
+  try {
+    const row = findBoardRow_(sheet, map, item.win.cycleKey, item.rule.sessionCode);
+    if (row === -1) {
+      needsRebuild = true;
+    } else if (nowMs >= item.win.tGeneration) {
+      const autoText = String(sheet.getRange(row, map.Auto_Teams).getValue() || '');
+      if (autoText.indexOf('starts at') !== -1 || !autoText) needsRebuild = true;
+    }
+  } catch (e) {
+    return;
+  }
+  if (!needsRebuild) return;
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(3000)) return;
+  try {
+    reconcileAndRebuildInternal_(ss, item.rule, item.win, item.win.cycleKey, nowMs, null, 'INIT');
+  } catch (e) {
+    logError_('ensureBoardUpToDate_', 'TEAM_BOARD_ERROR', item.rule.sessionCode, item.win.cycleKey, e);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function headerMap_(sheet) {
+  const map = {};
+  if (!sheet) return map;
+  const lastCol = Math.max(sheet.getLastColumn(), 1);
+  sheet.getRange(1, 1, 1, lastCol).getValues()[0].forEach(function (h, i) {
+    const key = String(h || '').trim();
+    if (key && !map[key]) map[key] = i + 1;
+  });
+  return map;
+}
+
+// ============================================================================
+// PROFILE MASTER (READ-ONLY)
+// ============================================================================
+
+let profileCache_ = null;
+
+function loadProfiles_() {
+  if (profileCache_) return profileCache_;
+  try {
+    const book = SpreadsheetApp.openById(APP.PROFILE_SHEET_ID);
+    let sheet = null;
+    for (let i = 0; i < APP.PROFILE_SHEET_NAMES.length && !sheet; i++) {
+      sheet = book.getSheetByName(APP.PROFILE_SHEET_NAMES[i]);
+    }
+    sheet = sheet || book.getSheets()[0];
+    const lastRow = sheet.getLastRow();
+    const lastCol = sheet.getLastColumn();
+    const values = lastRow >= 1 && lastCol >= 1 ? sheet.getRange(1, 1, lastRow, lastCol).getValues() : [];
+    profileCache_ = Object.assign({ ok: true }, parseProfileRows(values));
+  } catch (e) {
+    logError_('loadProfiles_', 'PROFILE_SOURCE_UNAVAILABLE', '', '', e);
+    return { ok: false };
+  }
+  return profileCache_;
+}
+
+function lookupProfile_(email) {
+  const src = loadProfiles_();
+  if (!src.ok) {
+    return err_('PROFILE_SOURCE_UNAVAILABLE', 'Player profile source is temporarily unavailable.');
+  }
+  const list = src.byEmail[email] || [];
+  if (!list.length) {
+    return err_('PROFILE_NOT_FOUND', 'No player profile found for this email.');
+  }
+  if (list.length > 1) {
+    return err_('PROFILE_DUPLICATE', 'Duplicate profiles found for this email. Please ask an administrator to resolve.');
+  }
+  if (!list[0].valid) {
+    return err_('PROFILE_INVALID', 'Profile is missing/invalid: ' + list[0].problems.join(', ') + '.');
+  }
+  return { ok: true, profile: list[0], source: src };
+}
+
+// ============================================================================
+// SETUP HELPERS
+// ============================================================================
+
+function ensureSheet_(ss, name, headers, defaultRows, report) {
+  let sheet = ss.getSheetByName(name);
+  if (sheet) {
+    const current = sheet.getRange(1, 1, 1, headers.length).getValues()[0].map(function (h) {
+      return String(h || '').trim();
+    });
+    if (current.join('|') === headers.join('|')) {
+      report.push('OK: ' + name);
+      return sheet;
+    }
+    sheet.setName(name + '_old_' + Date.now());
+    const old = sheet;
+    sheet = createSheet_(ss, name, headers, defaultRows);
+    ss.deleteSheet(old);
+    report.push('Upgraded ' + name + ' to TDD V1.6.7 schema.');
+    return sheet;
+  }
+  sheet = createSheet_(ss, name, headers, defaultRows);
+  report.push('Created: ' + name);
+  return sheet;
+}
+
+function createSheet_(ss, name, headers, defaultRows) {
+  const sheet = ss.insertSheet(name);
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  safe_(function () {
+    sheet.getRange(1, 1, 1, headers.length).setBackground('#1f2937').setFontColor('#ffffff').setFontWeight('bold');
+    sheet.setFrozenRows(1);
+  });
+  if (name === APP.SHEETS.SCHEDULE) {
+    safe_(function () {
+      sheet.getRange('E:H').setNumberFormat('@');
+      sheet.getRange('C2:C200').insertCheckboxes();
+    });
+  }
+  if (name === APP.SHEETS.BOARD) {
+    safe_(function () {
+      sheet.getRange('C:E').setWrap(true).setVerticalAlignment('top');
+    });
+  }
+  if (defaultRows && defaultRows.length) {
+    sheet.getRange(2, 1, defaultRows.length, headers.length).setValues(defaultRows);
+  }
+  return sheet;
+}
+
+function removeLegacySheets_(ss, report) {
+  ss.getSheets().slice().forEach(function (s) {
+    const name = s.getName();
+    if (APP.LEGACY_SHEETS.indexOf(name) === -1 && !/^Form Responses/i.test(name)) return;
+    if (/^Form Responses/i.test(name)) {
+      safe_(function () {
+        const url = ss.getFormUrl();
+        if (url) FormApp.openByUrl(url).removeDestination();
+      });
+    }
+    try {
+      ss.deleteSheet(s);
+      report.push('Deleted legacy tab: ' + name);
+    } catch (e) {
+      report.push('Could not delete ' + name);
+    }
+  });
+}
+
+function removeAllTriggers_(report) {
+  const triggers = ScriptApp.getProjectTriggers();
+  triggers.forEach(function (t) {
+    ScriptApp.deleteTrigger(t);
+  });
+  if (triggers.length) report.push('Removed ' + triggers.length + ' old trigger(s).');
+}
+
+function protectManualTeams_(ss, report) {
+  const ok = safe_(function () {
+    const sheet = ss.getSheetByName(APP.SHEETS.BOARD);
+    const col = headerMap_(sheet).Manual_Teams;
+    sheet.getProtections(SpreadsheetApp.ProtectionType.RANGE).forEach(function (p) {
+      if (p.getDescription() === APP.MANUAL_PROTECTION_DESC) p.remove();
+    });
+    const p = sheet
+      .getRange(2, col, Math.max(sheet.getMaxRows() - 1, 1), 1)
+      .protect()
+      .setDescription(APP.MANUAL_PROTECTION_DESC);
+    p.addEditor(Session.getEffectiveUser());
+    p.removeEditors(p.getEditors());
+    if (APP.MANUAL_TEAMS_EDITORS.length) p.addEditors(APP.MANUAL_TEAMS_EDITORS);
+    if (p.canDomainEdit()) p.setDomainEdit(false);
+  });
+  report.push(ok ? 'Protected Manual_Teams (admins only).' : 'Note: protect Manual_Teams manually in Sheet if needed.');
+}
+
+// ============================================================================
+// TIMEZONE, HASH & UTILITIES
+// ============================================================================
+
+function simpleHash_(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36).toUpperCase();
+}
+
+function getZonedParts_(epochMs, timeZone) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: timeZone || APP.TIME_ZONE,
+    year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+  }).formatToParts(new Date(epochMs));
+  const m = {};
+  parts.forEach(function (p) {
+    m[p.type] = p.value;
+  });
+  let hour = parseInt(m.hour, 10);
+  if (hour === 24) hour = 0;
+  return {
+    year: +m.year,
+    month: +m.month,
+    day: +m.day,
+    weekday: APP.SHORT_DAYS.indexOf(m.weekday),
+    hour: hour,
+    minute: +m.minute,
+    second: +m.second,
+  };
+}
+
+function addCalendarDays_(year, month, day, delta) {
+  const d = new Date(Date.UTC(year, month - 1, day + delta, 12));
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+}
+
+function zonedWallClockToEpochMs(year, month, day, hour, minute, timeZone) {
+  const target = Date.UTC(year, month - 1, day, hour, minute, 0);
+  let guess = target;
+  for (let i = 0; i < 2; i++) {
+    const a = getZonedParts_(guess, timeZone);
+    guess += target - Date.UTC(a.year, a.month - 1, a.day, a.hour, a.minute, 0);
+  }
+  return guess;
+}
+
+function formatZonedEpoch(epochMs, timeZone, pattern) {
+  const tz = timeZone || APP.TIME_ZONE;
+  if (typeof Utilities !== 'undefined' && Utilities && Utilities.formatDate) {
+    return Utilities.formatDate(new Date(epochMs), tz, pattern);
+  }
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: tz, weekday: 'short', month: 'short', day: 'numeric',
+    hour: 'numeric', minute: '2-digit', hour12: true,
+  }).format(new Date(epochMs));
+}
+
+function toEpochMs_(v) {
+  if (v instanceof Date || Object.prototype.toString.call(v) === '[object Date]') return v.getTime();
+  if (typeof v === 'number') return v;
+  const t = Date.parse(String(v || ''));
+  return isFinite(t) ? t : 0;
+}
+
+function nowMs_(optNow) {
+  if (optNow instanceof Date) return optNow.getTime();
+  if (typeof optNow === 'number') return optNow;
+  return Date.now();
+}
+
+function err_(code, error, extra) {
+  return Object.assign({ ok: false, code: code, error: error }, extra || {});
+}
+
+function safe_(fn) {
+  try {
+    fn();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function logError_(fn, code, sessionCode, cycleKey, e) {
+  const msg = [new Date().toISOString(), fn, sessionCode || '-', cycleKey || '-', code, e ? e.message || e : ''].join(' | ');
+  if (typeof console !== 'undefined') console.error(msg);
 }
 
 function getUiSafely_() {
   try {
     return SpreadsheetApp.getUi();
-  } catch (_) {
+  } catch (e) {
     return null;
   }
 }
 
 function alertOrLog_(message, title) {
   const ui = getUiSafely_();
-  if (ui) {
-    ui.alert(title || 'Signup Admin', message, ui.ButtonSet.OK);
-  } else if (typeof Logger !== 'undefined') {
-    Logger.log('[%s] %s', title || 'Signup Admin', message);
-  }
+  if (ui) ui.alert(title || 'Signup Admin', message, ui.ButtonSet.OK);
+  else if (typeof console !== 'undefined') console.log('[' + (title || 'Signup Admin') + '] ' + message);
+}
+
+function resetProfileCacheForTests_() {
+  profileCache_ = null;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    APP_CONFIG,
+    APP,
     doGet,
-    onOpen,
     setupSystem,
-    runPeriodicCycleSync,
     getPageData,
     checkProfile,
     submitRegistration,
     cancelRegistration,
+    rebuildTeams,
     normalizeEmail,
     isValidEmail,
-    normalizePhone,
-    formatPublicPlayerLabel,
-    parseRuleString,
-    computeCycleWindow,
-    resolveTeamCount,
-    generateBalancedTeams,
+    normalizeAgeGroup,
+    normalizePositions,
+    calculateCapacity,
+    evaluateAutoTeams,
+    generateSnakeDraftTeams,
     parseProfileRows,
+    parseRuleValue,
+    computeCycleWindow,
+    validateManualTeams,
     zonedWallClockToEpochMs,
+    getZonedParts_,
+    resetProfileCacheForTests_,
   };
 }
