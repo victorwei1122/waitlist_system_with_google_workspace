@@ -22,6 +22,11 @@ on:
           - qa
           - uat
           - prod
+      branch:
+        description: "Git branch to deploy (feature branches allowed for dev/qa/uat; prod requires main)"
+        required: true
+        type: string
+        default: main
       action:
         description: "clasp action (push = HEAD only, deploy = update Web App /exec)"
         required: true
@@ -35,13 +40,34 @@ concurrency:
   group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'dev' }}
   cancel-in-progress: false
 
+env:
+  TARGET_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.branch || 'main' }}
+
 jobs:
+  guard:
+    name: Branch guard (prod requires main)
+    runs-on: ubuntu-latest
+    env:
+      GUARD_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'dev' }}
+      GUARD_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.branch || 'main' }}
+    steps:
+      - name: Block non-main deployments to prod
+        run: |
+          echo "Environment: $GUARD_ENV | Branch: $GUARD_BRANCH"
+          if [ "$GUARD_ENV" = "prod" ] && [ "$GUARD_BRANCH" != "main" ]; then
+            echo "::error::Deploying to prod is only allowed from the 'main' branch (requested: '$GUARD_BRANCH')." >&2
+            exit 1
+          fi
+
   test:
     name: Run Tests (L1–L3)
+    needs: guard
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TARGET_BRANCH }}
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v6
@@ -53,7 +79,7 @@ jobs:
 
   deploy:
     name: Deploy to ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'dev' }}
-    needs: test
+    needs: [guard, test]
     runs-on: ubuntu-latest
     environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'dev' }}
     env:
@@ -63,6 +89,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TARGET_BRANCH }}
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v6
