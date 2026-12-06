@@ -1,0 +1,10 @@
+Test_ID,Layer,Source_File_and_Function,Related_AT,Scenario,Expected_Result_Source,Status
+T2-U-01,L1,Code.gs:normalizeEmail/isValidEmail/normalizeAgeGroup; ProfileMaster.gs:normalizeAgeEnum_/normalizePosEnum_,AT-05/AT-08,Email age and position normalization,TDD §6 & §14,PASS
+T2-U-02,L1,Code.gs:APP.REG_HEADERS,AT-43,Registrations schema excludes operator/proxy columns,TDD §7 & §19,PASS
+T2-U-03,L1,Code.gs:calculateCapacity,AT-22/AT-23,Capacity switches strictly between 2 and 4 teams at threshold 40,TDD §8,PASS
+T2-U-04,L1,Code.gs:computeCycleWindow/zonedWallClockToEpochMs,AT-40,Fall-back DST transition in America/Toronto preserves 07:30 wall clock,TDD §5,PASS
+T2-U-05,L1,Code.gs:evaluateAutoTeams/generateSnakeDraftTeams,AT-17/AT-41/AT-28,INSUFFICIENT_OPEN INSUFFICIENT_CLOSED and Snake Draft skillTotal sums,TDD §8 & §9,PASS
+T2-U-06,L1,Code.gs:validateManualTeams,AT-29/AT-30/AT-31,EMPTY VALID (with skillTotal) and NEEDS_REVIEW manual team parsing,TDD §10,PASS
+T2-I-01,L2,ProfileMaster.gs:setupProfileMaster/onProfileFormSubmit/syncAllFormResponsesToProfilesInternal_,AT-08/AT-09,Parent & child independent UUIDs + Player_ID reuse + Skill_Level_Audit preservation on form update,TDD §6.1-§6.6,PASS
+T2-I-02,L2,Code.gs:configureEnvironment/getEnvName_/getProfileSheetId_/getProfileFormUrl_,Env Isolation,ScriptProperties configuration across dev/qa/uat/prod,ENVIRONMENTS.md,PASS
+T2-I-03,L2,Code.gs:cancelRegistration/rebuildTeams (LockService),AT-35,LOCK_TIMEOUT returns error and mutates zero sheet state,TDD §15,PASS

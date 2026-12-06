@@ -131,7 +131,7 @@ class MockSpreadsheet {
   }
 }
 
-const app = require('../Code.gs');
+const app = require('../src/app/Code.gs');
 
 function makeEnv(profileCount = 15, opts = {}) {
   app.resetProfileCacheForTests_();

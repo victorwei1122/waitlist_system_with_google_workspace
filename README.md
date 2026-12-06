@@ -8,11 +8,29 @@ A zero-cost, mobile-first weekly soccer registration, FIFO waitlist, and skill-b
 
 | Document | Purpose |
 | :--- | :--- |
-| **[`ARCHITECTURE.md`](ARCHITECTURE.md)** | High-level visual system architecture (GitHub-native Mermaid diagrams: topology, weekly state machine, transaction sequence, Snake Draft flow, and ER data model). |
-| **[`TDD_V1.6.7.md`](TDD_V1.6.7.md)** | Complete Technical Design Document (V1.6.7 baseline: requirements, business rules, concurrency, user cases, and acceptance criteria AT-01–AT-44). |
-| **[`LINKS_AND_SYSTEM_GUIDE.md`](LINKS_AND_SYSTEM_GUIDE.md)** | Master index of live player-facing URLs, admin-only backend links, and operational rules. |
-| **[`SHEET_LAYOUT.md`](SHEET_LAYOUT.md)** | Worksheet column schemas for `Player Database Master` and `MGSA Pickup Master`. |
-| **[`QUICKSTART_GUIDE.md`](QUICKSTART_GUIDE.md)** | Co-admin deployment and maintenance guide. |
+| **[`docs/LINKS_AND_SYSTEM_GUIDE.md`](docs/LINKS_AND_SYSTEM_GUIDE.md)** | Master index of live player-facing URLs (`PROD`), non-prod URLs (`DEV`/`QA`/`UAT`), and operational rules. |
+| **[`docs/ENVIRONMENTS.md`](docs/ENVIRONMENTS.md)** | Multi-environment (`dev`, `qa`, `uat`, `prod`) setup, `clasp` workflow, and deployment guide. |
+| **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** | High-level visual system architecture (GitHub-native Mermaid diagrams: topology, weekly state machine, transaction sequence, Snake Draft flow, and ER data model). |
+| **[`docs/TDD_V1.6.7.md`](docs/TDD_V1.6.7.md)** | Complete Technical Design Document (V1.6.7 baseline: requirements, business rules, concurrency, user cases, and acceptance criteria AT-01–AT-44). |
+| **[`docs/SHEET_LAYOUT.md`](docs/SHEET_LAYOUT.md)** | Worksheet column schemas for `Player Database Master` and `MGSA Pickup Master`. |
+| **[`docs/QUICKSTART_GUIDE.md`](docs/QUICKSTART_GUIDE.md)** | Co-admin deployment and maintenance guide. |
+
+---
+
+## Repository Structure
+
+```text
+├── config/
+│   ├── clasp/               # Per-environment clasp configs (dev, qa, uat, prod)
+│   └── env/                 # Environment manifests (Sheet IDs, Form URLs, Web App URLs)
+├── docs/                    # Architecture, TDD, guides, and testing audit reports
+│   └── testing/reports/     # AI-driven testing stage reports & evidence
+├── scripts/                 # Deployment & environment helper scripts
+├── src/
+│   ├── app/                 # MGSA Pickup Master Web App (Code.gs, Index.html, appsscript.json)
+│   └── profile-master/      # Player Database Master bound script (ProfileMaster.gs)
+└── tests/                   # Node.js automated test suite (node --test)
+```
 
 ---
 
@@ -32,7 +50,7 @@ flowchart LR
   WebApp <-->|"Locked Read/Write\n(Manual_Teams Protected)"| AppSheet
 ```
 
-*(See **[`ARCHITECTURE.md`](ARCHITECTURE.md)** for detailed lifecycle, sequence, Snake Draft, and ER diagrams.)*
+*(See **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** for detailed lifecycle, sequence, Snake Draft, and ER diagrams.)*
 
 ---
 
@@ -55,5 +73,7 @@ flowchart LR
 Run the acceptance test suite locally with Node.js (zero external dependencies):
 
 ```bash
-node --test tests/code.test.js
+npm test                     # Run Node.js test suite (node --test tests/code.test.js)
+npm run push:dev             # Push src/app to DEV Apps Script
+npm run deploy:qa            # Push & deploy src/app to QA Apps Script
 ```

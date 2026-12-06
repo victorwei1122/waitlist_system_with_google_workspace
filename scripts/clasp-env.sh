@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ENV_NAME="${1:-}"
+ACTION="${2:-push}"
+
+case "$ENV_NAME" in
+  dev|qa|uat|prod) ;;
+  *)
+    echo "Usage: $0 <dev|qa|uat|prod> [push|deploy|open]" >&2
+    exit 1
+    ;;
+esac
+
+CLASP_FILE="config/clasp/${ENV_NAME}.json"
+if [[ ! -f "$CLASP_FILE" ]]; then
+  echo "Missing $CLASP_FILE" >&2
+  exit 1
+fi
+
+if grep -q "REPLACE_WITH_" "$CLASP_FILE"; then
+  echo "Error: $CLASP_FILE still has a placeholder scriptId." >&2
+  echo "Open the ${ENV_NAME} MGSA Pickup Master sheet -> Extensions -> Apps Script -> Project Settings," >&2
+  echo "copy its Script ID into $CLASP_FILE (and config/env/${ENV_NAME}.json), then re-run." >&2
+  exit 1
+fi
+
+cp "$CLASP_FILE" .clasp.json
+
+if command -v clasp >/dev/null 2>&1; then
+  CLASP_CMD="clasp"
+else
+  CLASP_CMD="npx --yes @google/clasp"
+fi
+
+case "$ACTION" in
+  push)
+    $CLASP_CMD push -f
+    ;;
+  deploy)
+    $CLASP_CMD push -f
+    $CLASP_CMD deploy --description "${ENV_NAME} $(date +%Y-%m-%d_%H:%M)"
+    ;;
+  open)
+    $CLASP_CMD open
+    ;;
+  *)
+    echo "Unknown action: $ACTION (expected push, deploy, or open)" >&2
+    exit 1
+    ;;
+esac

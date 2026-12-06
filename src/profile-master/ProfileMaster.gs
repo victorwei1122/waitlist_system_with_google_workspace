@@ -171,3 +171,16 @@ function normalizePosEnum_(raw) {
     .filter(Boolean)
     .join(', ');
 }
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    PROFILE_HEADERS,
+    setupProfileMaster,
+    onProfileFormSubmit,
+    syncAllFormResponsesToProfiles,
+    syncAllFormResponsesToProfilesInternal_,
+    ensureProfilesSheet_,
+    normalizeAgeEnum_,
+    normalizePosEnum_,
+  };
+}

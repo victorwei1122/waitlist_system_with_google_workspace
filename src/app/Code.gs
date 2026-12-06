@@ -13,6 +13,7 @@
  */
 
 const APP = {
+  ENV_NAME: 'prod',
   TIME_ZONE: 'America/Toronto',
   LOCK_TIMEOUT_MS: 10000,
   PROFILE_SHEET_ID: '1vpuK1hzmQdFj9cvtrbq8RCg1guGcYd8K_8XTp9ARg2c',
@@ -93,14 +94,52 @@ const APP = {
 // WEB APP ENTRYPOINT & ADMIN MENU
 // ============================================================================
 
+function getScriptProp_(key, fallback) {
+  try {
+    if (typeof PropertiesService !== 'undefined') {
+      const val = PropertiesService.getScriptProperties().getProperty(key);
+      if (val !== null && String(val).trim() !== '') return String(val).trim();
+    }
+  } catch (_) {}
+  return fallback;
+}
+
+function getEnvName_() {
+  return getScriptProp_('ENV_NAME', APP.ENV_NAME).toLowerCase();
+}
+
+function getProfileSheetId_() {
+  return getScriptProp_('PROFILE_SHEET_ID', APP.PROFILE_SHEET_ID);
+}
+
+function getProfileFormUrl_() {
+  return getScriptProp_('PROFILE_FORM_URL', APP.PROFILE_FORM_URL);
+}
+
+/**
+ * Sets Script Properties for the current Apps Script deployment (dev / qa / uat / prod).
+ * Run once per environment from the Apps Script editor or via `clasp run`.
+ */
+function configureEnvironment(envName, profileSheetId, profileFormUrl) {
+  const props = PropertiesService.getScriptProperties();
+  const updates = {};
+  if (envName) updates.ENV_NAME = String(envName).trim().toLowerCase();
+  if (profileSheetId) updates.PROFILE_SHEET_ID = String(profileSheetId).trim();
+  if (profileFormUrl) updates.PROFILE_FORM_URL = String(profileFormUrl).trim();
+  props.setProperties(updates, false);
+  return props.getProperties();
+}
+
 function doGet(e) {
   const params = (e && e.parameter) || {};
   const payload = getPageData(String(params.session || ''));
+  const env = getEnvName_();
+  const title = env === 'prod' ? 'MGSA Pickup Soccer' : '[' + env.toUpperCase() + '] MGSA Pickup Soccer';
   const t = HtmlService.createTemplateFromFile('Index');
   t.initialPayloadJson = JSON.stringify(payload).replace(/</g, '\\u003c');
   return t
     .evaluate()
-    .setTitle('MGSA Pickup Soccer')
+    .setTitle(title)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
@@ -196,7 +235,7 @@ function checkProfile(rawEmail, sessionCode, optNow) {
 
   const prof = lookupProfile_(email);
   if (!prof.ok) {
-    return Object.assign(prof, { email: email, profileFormUrl: APP.PROFILE_FORM_URL });
+    return Object.assign(prof, { email: email, profileFormUrl: getProfileFormUrl_() });
   }
 
   let regStatus = 'NONE';
@@ -220,7 +259,7 @@ function checkProfile(rawEmail, sessionCode, optNow) {
     profile: publicProfile_(prof.profile),
     regStatus: regStatus,
     sessionState: sessionState,
-    profileFormUrl: APP.PROFILE_FORM_URL,
+    profileFormUrl: getProfileFormUrl_(),
   };
 }
 
@@ -348,7 +387,7 @@ function mutateRegistration_(action, sessionCode, rawEmail, optNow) {
 
     const prof = lookupProfile_(email);
     if (!prof.ok) {
-      return Object.assign(prof, { email: email, profileFormUrl: APP.PROFILE_FORM_URL });
+      return Object.assign(prof, { email: email, profileFormUrl: getProfileFormUrl_() });
     }
 
     const regs = readRegistrations_(ss);
@@ -605,7 +644,8 @@ function buildPayload_(ss, sessions, item, nowMs, optRegs, optManualText) {
 
   return {
     ok: true,
-    profileFormUrl: APP.PROFILE_FORM_URL,
+    env: getEnvName_(),
+    profileFormUrl: getProfileFormUrl_(),
     sessionMeta: {
       sessionCode: rule.sessionCode,
       sessionTitle: rule.sessionTitle,
@@ -1536,7 +1576,7 @@ function loadProfiles_(forceFresh) {
   }
 
   try {
-    const book = SpreadsheetApp.openById(APP.PROFILE_SHEET_ID);
+    const book = SpreadsheetApp.openById(getProfileSheetId_());
     let sheet = null;
     for (let i = 0; i < APP.PROFILE_SHEET_NAMES.length; i++) {
       const cand = book.getSheetByName(APP.PROFILE_SHEET_NAMES[i]);
@@ -1832,5 +1872,9 @@ if (typeof module !== 'undefined' && module.exports) {
     zonedWallClockToEpochMs,
     getZonedParts_,
     resetProfileCacheForTests_,
+    configureEnvironment,
+    getEnvName_,
+    getProfileSheetId_,
+    getProfileFormUrl_,
   };
 }

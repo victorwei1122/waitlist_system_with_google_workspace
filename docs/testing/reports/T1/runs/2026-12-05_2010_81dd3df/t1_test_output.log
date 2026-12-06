@@ -1,0 +1,171 @@
+
+> mgsa-pickup-soccer@1.6.7 test
+> node --test tests/code.test.js tests/unit/*.test.js tests/integration/*.test.js tests/acceptance/*.test.js
+
+TAP version 13
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# Subtest: L3 Acceptance Smoke — End-to-End Mocked Registration Flow
+    # Subtest: submits and cancels a synthetic registration cleanly
+    ok 1 - submits and cancels a synthetic registration cleanly
+      ---
+      duration_ms: 18.860709
+      type: 'test'
+      ...
+    1..1
+ok 1 - L3 Acceptance Smoke — End-to-End Mocked Registration Flow
+  ---
+  duration_ms: 19.2955
+  type: 'suite'
+  ...
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# 2026-12-06T01:08:47.049Z | mutateRegistration_ | SAT_AM | 20261128-SAT_AM | TEAM_BOARD_ERROR | Simulated Team_Board write failure
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# Subtest: TDD V1.6.7 — Profile Lookup, Audit Skill & Duplicates (AT-05..AT-07)
+    # Subtest: prioritizes Skill_Level_Audit over Skill_Level_Self and returns permanent Player_ID
+    ok 1 - prioritizes Skill_Level_Audit over Skill_Level_Self and returns permanent Player_ID
+      ---
+      duration_ms: 15.865042
+      type: 'test'
+      ...
+    # Subtest: returns PROFILE_NOT_FOUND and PROFILE_DUPLICATE without picking arbitrarily
+    ok 2 - returns PROFILE_NOT_FOUND and PROFILE_DUPLICATE without picking arbitrarily
+      ---
+      duration_ms: 1.447042
+      type: 'test'
+      ...
+    1..2
+ok 2 - TDD V1.6.7 — Profile Lookup, Audit Skill & Duplicates (AT-05..AT-07)
+  ---
+  duration_ms: 17.85475
+  type: 'suite'
+  ...
+# Subtest: TDD V1.6.7 — Schedule, Cycle_Key, DST & Ad-Hoc One-Time Sessions (AT-37..AT-40)
+    # Subtest: handles Toronto DST transition cleanly and enforces CLOSED deadline
+    ok 1 - handles Toronto DST transition cleanly and enforces CLOSED deadline
+      ---
+      duration_ms: 2.236333
+      type: 'test'
+      ...
+    # Subtest: opens only the next upcoming weekly session (on Thu night: SAT_AM is OPEN, SUN_AM & WED_PM are PENDING)
+    ok 2 - opens only the next upcoming weekly session (on Thu night: SAT_AM is OPEN, SUN_AM & WED_PM are PENDING)
+      ---
+      duration_ms: 9.417375
+      type: 'test'
+      ...
+    1..2
+ok 3 - TDD V1.6.7 — Schedule, Cycle_Key, DST & Ad-Hoc One-Time Sessions (AT-37..AT-40)
+  ---
+  duration_ms: 11.77725
+  type: 'suite'
+  ...
+# Subtest: TDD V1.6.7 — Phase A/B, Capacity, FIFO Waitlist, 2 vs 4 Teams & Snake Draft (AT-01..AT-28)
+    # Subtest: keeps all ACTIVE in Phase A, enforces capacity + FIFO promotion in Phase B, and switches 2 <-> 4 teams at threshold
+    ok 1 - keeps all ACTIVE in Phase A, enforces capacity + FIFO promotion in Phase B, and switches 2 <-> 4 teams at threshold
+      ---
+      duration_ms: 41.187458
+      type: 'test'
+      ...
+    # Subtest: produces exact Snake Draft sequences for 2 teams (A,B,B,A) and 4 teams (A,B,C,D,D,C,B,A) (AT-26, AT-27)
+    ok 2 - produces exact Snake Draft sequences for 2 teams (A,B,B,A) and 4 teams (A,B,C,D,D,C,B,A) (AT-26, AT-27)
+      ---
+      duration_ms: 0.584667
+      type: 'test'
+      ...
+    1..2
+ok 4 - TDD V1.6.7 — Phase A/B, Capacity, FIFO Waitlist, 2 vs 4 Teams & Snake Draft (AT-01..AT-28)
+  ---
+  duration_ms: 41.998875
+  type: 'suite'
+  ...
+# Subtest: TDD V1.6.7 — Manual_Teams Protection, Lock Timeout, Write Failure & Closed Deadline (AT-29..AT-38)
+    # Subtest: never overwrites Manual_Teams during automatic rebuilds, preserves registration on Team_Board error, and rejects CLOSED/LOCK_TIMEOUT
+    ok 1 - never overwrites Manual_Teams during automatic rebuilds, preserves registration on Team_Board error, and rejects CLOSED/LOCK_TIMEOUT
+      ---
+      duration_ms: 32.783917
+      type: 'test'
+      ...
+    # Subtest: preserves strict FIFO priority for Phase-A excess registrants over new Phase-B arrivals and bypasses CacheService on profile miss
+    ok 2 - preserves strict FIFO priority for Phase-A excess registrants over new Phase-B arrivals and bypasses CacheService on profile miss
+      ---
+      duration_ms: 25.85775
+      type: 'test'
+      ...
+    1..2
+ok 5 - TDD V1.6.7 — Manual_Teams Protection, Lock Timeout, Write Failure & Closed Deadline (AT-29..AT-38)
+  ---
+  duration_ms: 58.836417
+  type: 'suite'
+  ...
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# Subtest: L2 Integration Smoke — Environment Properties & Profile Lookup
+    # Subtest: reads ENV_NAME and PROFILE_SHEET_ID from mocked PropertiesService
+    ok 1 - reads ENV_NAME and PROFILE_SHEET_ID from mocked PropertiesService
+      ---
+      duration_ms: 18.655125
+      type: 'test'
+      ...
+    1..1
+ok 6 - L2 Integration Smoke — Environment Properties & Profile Lookup
+  ---
+  duration_ms: 19.100208
+  type: 'suite'
+  ...
+# Subtest: L1 Unit Smoke — Email & Helper Functions
+    # Subtest: normalizes and validates synthetic email addresses
+    ok 1 - normalizes and validates synthetic email addresses
+      ---
+      duration_ms: 0.464375
+      type: 'test'
+      ...
+    1..1
+ok 7 - L1 Unit Smoke — Email & Helper Functions
+  ---
+  duration_ms: 1.548208
+  type: 'suite'
+  ...
+1..7
+# tests 11
+# suites 7
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 191.519
+EXIT_CODE=0
