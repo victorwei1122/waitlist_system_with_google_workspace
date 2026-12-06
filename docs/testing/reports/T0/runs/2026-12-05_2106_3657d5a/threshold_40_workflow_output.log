@@ -1,0 +1,29 @@
+TAP version 13
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# Subtest: L3 Acceptance — Manual_Teams Empty/Valid, Lock Timeout No-Write & Cycle Rollover (AT-29, AT-30, AT-35, AT-39)
+    # Subtest: AT-22 / AT-23: default un-overridden Team_Count_Threshold=40 (Players_Per_Team=12) switches 39->2 teams, 40->4 teams, 41->4 teams, and 40->39->2 teams
+    ok 1 - AT-22 / AT-23: default un-overridden Team_Count_Threshold=40 (Players_Per_Team=12) switches 39->2 teams, 40->4 teams, 41->4 teams, and 40->39->2 teams
+      ---
+      duration_ms: 127.068875
+      type: 'test'
+      ...
+    1..1
+ok 1 - L3 Acceptance — Manual_Teams Empty/Valid, Lock Timeout No-Write & Cycle Rollover (AT-29, AT-30, AT-35, AT-39)
+  ---
+  duration_ms: 127.575166
+  type: 'suite'
+  ...
+1..1
+# tests 1
+# suites 1
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 182.624625
+EXIT_CODE=0

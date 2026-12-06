@@ -208,4 +208,58 @@ describe('L3 Acceptance — Manual_Teams Empty/Valid, Lock Timeout No-Write & Cy
     const regSheet = env.mainSs.getSheetByName('Registrations');
     assert.equal(regSheet.getLastRow(), 3); // header + cycle1 row + cycle2 row
   });
+
+  it('AT-22 / AT-23: default un-overridden Team_Count_Threshold=40 (Players_Per_Team=12) switches 39->2 teams, 40->4 teams, 41->4 teams, and 40->39->2 teams', () => {
+    env = createTestEnv(app, { profileCount: 45 });
+    const sched = env.mainSs.getSheetByName('Schedule_Rules');
+    // Confirm default Schedule_Rules values are NOT overridden (Players_Per_Team = 12, Team_Count_Threshold = 40)
+    assert.equal(sched.getRange(3, 10).getValue(), 12);
+    assert.equal(sched.getRange(3, 11).getValue(), 40);
+
+    const tPhaseB = new Date(app.zonedWallClockToEpochMs(2026, 12, 3, 20, 0, 'America/Toronto'));
+    let res39;
+    for (let i = 1; i <= 39; i++) {
+      res39 = app.submitRegistration('SAT_AM', `synth.player${i}@example.test`, new Date(tPhaseB.getTime() + i * 100));
+      assert.equal(res39.ok, true);
+    }
+    // 39 eligible players -> 2 teams (capacity 24: 24 ACTIVE + 15 WAITLIST)
+    assert.equal(res39.payload.rosterStats.eligibleCount, 39);
+    assert.equal(res39.payload.rosterStats.teamCount, 2);
+    assert.equal(res39.payload.rosterStats.capacity, 24);
+    assert.equal(res39.payload.rosterStats.activeCount, 24);
+    assert.equal(res39.payload.rosterStats.waitlistCount, 15);
+    assert.equal(res39.payload.autoTeams.teams.length, 2);
+
+    // 40th player joins -> reaches default threshold 40 -> 4 teams (capacity 48: 40 ACTIVE + 0 WAITLIST)
+    const res40 = app.submitRegistration('SAT_AM', 'synth.player40@example.test', new Date(tPhaseB.getTime() + 4000));
+    assert.equal(res40.ok, true);
+    assert.equal(res40.payload.rosterStats.eligibleCount, 40);
+    assert.equal(res40.payload.rosterStats.teamCount, 4);
+    assert.equal(res40.payload.rosterStats.capacity, 48);
+    assert.equal(res40.payload.rosterStats.activeCount, 40);
+    assert.equal(res40.payload.rosterStats.waitlistCount, 0);
+    assert.equal(res40.payload.autoTeams.teams.length, 4);
+
+    // 41st player joins -> stays 4 teams (41 ACTIVE + 0 WAITLIST)
+    const res41 = app.submitRegistration('SAT_AM', 'synth.player41@example.test', new Date(tPhaseB.getTime() + 4100));
+    assert.equal(res41.ok, true);
+    assert.equal(res41.payload.rosterStats.eligibleCount, 41);
+    assert.equal(res41.payload.rosterStats.teamCount, 4);
+    assert.equal(res41.payload.rosterStats.activeCount, 41);
+    assert.equal(res41.payload.rosterStats.waitlistCount, 0);
+    assert.equal(res41.payload.autoTeams.teams.length, 4);
+
+    // Decrease from 41 -> 40 (still 4 teams), then 40 -> 39 -> returns to 2 teams (24 ACTIVE + 15 WAITLIST)
+    const can41 = app.cancelRegistration('SAT_AM', 'synth.player41@example.test', new Date(tPhaseB.getTime() + 4200));
+    assert.equal(can41.payload.rosterStats.teamCount, 4);
+
+    const can40 = app.cancelRegistration('SAT_AM', 'synth.player40@example.test', new Date(tPhaseB.getTime() + 4300));
+    assert.equal(can40.ok, true);
+    assert.equal(can40.payload.rosterStats.eligibleCount, 39);
+    assert.equal(can40.payload.rosterStats.teamCount, 2);
+    assert.equal(can40.payload.rosterStats.capacity, 24);
+    assert.equal(can40.payload.rosterStats.activeCount, 24);
+    assert.equal(can40.payload.rosterStats.waitlistCount, 15);
+    assert.equal(can40.payload.autoTeams.teams.length, 2);
+  });
 });

@@ -1,14 +1,19 @@
 {
   "project": "MGSA Pickup Soccer (waitlist_system_with_google_workspace)",
   "stage": "T0",
-  "run_id": "2026-12-05_2025_81dd3df",
-  "previous_run_id": "2026-12-05_1948_81dd3df",
-  "authorization": "T0 Report Review and Correction Work Order (2026-12-05T20:47:31-05:00)",
-  "started_at": "2026-12-05T20:47:35-05:00",
-  "completed_at": "2026-12-05T20:51:00-05:00",
+  "run_id": "2026-12-05_2106_3657d5a",
+  "previous_run_ids": [
+    "2026-12-05_1948_81dd3df",
+    "2026-12-05_2025_81dd3df",
+    "2026-12-05_2057_81dd3df"
+  ],
+  "authorization": "T0 Final Reconciliation — Mandatory Corrections (2026-12-05T21:04:56-05:00)",
+  "started_at": "2026-12-05T21:05:00-05:00",
+  "completed_at": "2026-12-05T21:08:00-05:00",
   "repository": "waitlist_system_with_google_workspace",
   "branch": "main",
-  "commit_sha": "81dd3dfe5b9f75cf2f7e7e495f7c09ecd4a0376f",
+  "base_commit_sha": "3657d5ac6a91b1b431a3723caeeff1e16015a291",
+  "working_tree_note": "Built directly on commit 3657d5ac6a91b1b431a3723caeeff1e16015a291; commit and push required to publish to GitHub main.",
   "overall_status_dimensions": {
     "local_test_execution_status": "PASS",
     "acceptance_test_coverage_status": "PARTIAL",
@@ -18,24 +23,72 @@
   },
   "test_outcome_summary": {
     "local_suites": 15,
-    "local_total": 31,
-    "local_passed": 31,
+    "local_total": 32,
+    "local_passed": 32,
     "local_failed": 0,
     "local_skipped": 0,
     "real_google_env_verified": 0,
     "real_google_env_not_verified": 44
   },
+  "v8_coverage_summary": {
+    "src_code_gs_lines": "1698/1880 (90.32%)",
+    "src_profile_master_gs_lines": "166/186 (89.25%)",
+    "src_only_combined_lines": "1864/2066 (90.22%)",
+    "all_loaded_files_combined_lines": "3351/3575 (93.73%)",
+    "excluded_non_commonjs_files": [
+      "src/app/Index.html"
+    ]
+  },
   "at_coverage_assessment_summary": {
     "total": 44,
-    "full": 33,
-    "partial": 11,
+    "full": 35,
+    "partial": 9,
     "not_covered": 0
   },
-  "code_changes_during_review": [],
+  "commands": [
+    {
+      "command": "npm test",
+      "cwd": "/Users/zihanwei/Desktop/projects/waitlist_system_with_google_workspace",
+      "exit_code": 0,
+      "runtime": "node v22.17.0 / npm 10.9.2",
+      "log_path": "docs/testing/reports/T0/runs/2026-12-05_2106_3657d5a/full_suite_output.log"
+    },
+    {
+      "command": "node --test --test-name-pattern=\"default un-overridden Team_Count_Threshold=40\" tests/acceptance/at_gap_coverage.test.js",
+      "cwd": "/Users/zihanwei/Desktop/projects/waitlist_system_with_google_workspace",
+      "exit_code": 0,
+      "runtime": "node v22.17.0",
+      "log_path": "docs/testing/reports/T0/runs/2026-12-05_2106_3657d5a/threshold_40_workflow_output.log"
+    },
+    {
+      "command": "node --test --experimental-test-coverage --test-coverage-exclude=\"tests/**\" tests/code.test.js tests/unit/*.test.js tests/integration/*.test.js tests/acceptance/*.test.js",
+      "cwd": "/Users/zihanwei/Desktop/projects/waitlist_system_with_google_workspace",
+      "exit_code": 0,
+      "runtime": "node v22.17.0",
+      "log_path": "docs/testing/reports/T0/runs/2026-12-05_2106_3657d5a/coverage_src_only.log"
+    },
+    {
+      "command": "node --test --experimental-test-coverage tests/code.test.js tests/unit/*.test.js tests/integration/*.test.js tests/acceptance/*.test.js",
+      "cwd": "/Users/zihanwei/Desktop/projects/waitlist_system_with_google_workspace",
+      "exit_code": 0,
+      "runtime": "node v22.17.0",
+      "log_path": "docs/testing/reports/T0/runs/2026-12-05_2106_3657d5a/coverage_all_loaded.log"
+    }
+  ],
   "outputs": [
+    "tests/acceptance/at_gap_coverage.test.js",
     "docs/testing/reports/T0/T0_Test_Coverage_Gap_Report.md",
-    "docs/testing/reports/T0/T0_AT_Traceability_Matrix.csv",
     "docs/testing/reports/T0/T0_Report_Correction_Summary.md",
-    "docs/testing/reports/T0/T0_Run_Manifest.json"
-  ]
+    "docs/testing/reports/T0/T0_AT_Traceability_Matrix.csv",
+    "docs/testing/reports/T0/T0_Final_Reconciliation_Report.md",
+    "docs/testing/reports/T0/T0_Project_Audit_Report.md",
+    "docs/testing/reports/T0/T0_Execution_Report.md",
+    "docs/testing/reports/T0/T0_Handoff_and_Decisions.md",
+    "docs/testing/reports/T0/T0_Run_Manifest.json",
+    "docs/testing/reports/T0/runs/2026-12-05_2106_3657d5a/full_suite_output.log",
+    "docs/testing/reports/T0/runs/2026-12-05_2106_3657d5a/threshold_40_workflow_output.log",
+    "docs/testing/reports/T0/runs/2026-12-05_2106_3657d5a/coverage_src_only.log",
+    "docs/testing/reports/T0/runs/2026-12-05_2106_3657d5a/coverage_all_loaded.log"
+  ],
+  "next_stage_recommendation": null
 }

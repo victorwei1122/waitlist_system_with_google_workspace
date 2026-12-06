@@ -1,77 +1,69 @@
-# T0 Report Correction Summary
+# T0 Report Correction Summary (Reconciled — Review Round 2)
 
-- **Work Order:** T0 Report Review and Correction Work Order (`2026-12-05`)
-- **Authoritative Sources Checked:** `docs/TDD_V1.6.7.md`, `src/app/Code.gs`, `src/app/Index.html`, `src/profile-master/ProfileMaster.gs`, `tests/**/*.test.js`, `tests/code.test.js`, and `docs/testing/reports/T0/runs/2026-12-05_2025_81dd3df/t0_verified_test_output.log`.
+- **Work Order:** T0 Final Reconciliation — Mandatory Corrections (`2026-12-05`)
+- **Repository Revision:** Branch `main`, base commit `3657d5ac6a91b1b431a3723caeeff1e16015a291` (`3657d5a`) + final reconciliation changes
+- **Execution Run:** `2026-12-05_2106_3657d5a` (`15` suites, `32` tests, `32` passed, `0` failed, `0` skipped)
 
 ---
 
-## 1. Changed AT Coverage Assessments (`11` ATs Reclassified + Real-Env Column Added)
+## 1. Status of the 11 Reviewed ATs (`Tasks 2 & 6`)
 
-In the prior `T0_Test_Coverage_Gap_Report.md`, all `44` ATs were listed under a single `PASS` / `100% Covered` summary. Every AT now reports **`Local Result`** and **`Real Environment Result`** (`NOT VERIFIED` across all `44` ATs) separately, and **`11` ATs were downgraded from `Covered` (`FULL`) to `PARTIAL`**:
+All `44` ATs report `Local Result` (`PASS`) and `Real Environment Result` (`NOT VERIFIED`) separately. Across Round 1 and Round 2:
+- **`9` ATs remain `Coverage Assessment: PARTIAL`** (`AT-08`, `AT-09`, `AT-12`, `AT-14`, `AT-33`, `AT-35`, `AT-36`, `AT-42`, `AT-44`) because material cloud/browser behaviors cannot be proven by local mocks or `node:vm`.
+- **`2` ATs (`AT-22`, `AT-23`) were upgraded from `PARTIAL` (Round 1) to `FULL` (Round 2)** after adding and passing the un-overridden `40`-player default threshold L3 workflow test (`tests/acceptance/at_gap_coverage.test.js:212-264`).
+- **Final Reconciled `Coverage Assessment` Counts:** **`35` `FULL`**, **`9` `PARTIAL`**, **`0` `NOT COVERED`** (`Real Environment Result: NOT VERIFIED` for all `44 / 44`).
 
-| AT ID | Prior Status | Corrected Assessment | Reason for Reclassification |
+| AT ID | Round 1 Assessment | Round 2 Reconciled Assessment | Evidence & Rationale |
 | :--- | :--- | :--- | :--- |
-| **AT-08** | `Covered` | `PARTIAL` (`Local: PASS` / `Real Env: NOT VERIFIED`) | `ProfileMaster.gs` upsert logic is verified in `MockSheet`, but real Google Form submission -> installable `onFormSubmit` trigger in Google Workspace is unverified. |
-| **AT-09** | `Covered` | `PARTIAL` (`Local: PASS` / `Real Env: NOT VERIFIED`) | Independent child UUID generation is verified in `MockSheet`, but real anonymous Google Form submission for a child email is unverified. |
-| **AT-12** | `Covered` | `PARTIAL` (`Local: PASS` / `Real Env: NOT VERIFIED`) | Verified in `node:vm` (`Index.html` `<script>` + stubbed DOM), **not** in a real browser (Playwright) or live Apps Script `HtmlService` (`google.script.run`). |
-| **AT-14** | `Covered` | `PARTIAL` (`Local: PASS` / `Real Env: NOT VERIFIED`) | `at_gap_coverage.test.js:131-133` only executes sequential Submit then Cancel; concurrent overlapping requests and real Google `ScriptLock` are unverified. |
-| **AT-22** | `Covered` | `PARTIAL` (`Local: PASS` / `Real Env: NOT VERIFIED`) | Default threshold `40` is unit-tested (`helpers_and_rules.test.js:48-56`), while the L3 workflow test (`code.test.js:287`) used an intentional sheet override (`14`). |
-| **AT-23** | `Covered` | `PARTIAL` (`Local: PASS` / `Real Env: NOT VERIFIED`) | Default drop `40 -> 39` is unit-tested (`helpers_and_rules.test.js:48-51`), while the L3 workflow test (`code.test.js:333-337`) used override `14 -> 13`. |
-| **AT-33** | `Covered` | `PARTIAL` (`Local: PASS` / `Real Env: NOT VERIFIED`) | `MockSheet` records `protectManualTeams_()` on col 5 and verifies non-overwrite, **not** live Google Sheets Range Protection or non-admin ACL enforcement. |
-| **AT-35** | `Covered` | `PARTIAL` (`Local: PASS` / `Real Env: NOT VERIFIED`) | Verified via boolean mock `setLockAvailable(false)`, **not** real `LockService.getScriptLock().tryLock(10000)` contention/timeout. |
-| **AT-36** | `Covered` | `PARTIAL` (`Local: PASS` / `Real Env: NOT VERIFIED`) | `Promise.all` in `ui_and_protection.test.js:155-176` runs synchronous functions in one Node.js thread (verifying idempotency/microtask burst only, **not** parallel cloud requests). |
-| **AT-42** | `Covered` | `PARTIAL` (`Local: PASS` / `Real Env: NOT VERIFIED`) | Backend absence of caller checks is verified locally, **not** across multiple real anonymous browser sessions on `ANYONE_ANONYMOUS` Web App. |
-| **AT-44** | `Covered` | `PARTIAL` (`Local: PASS` / `Real Env: NOT VERIFIED`) | `node:vm` verifies `disabled` attributes in `#s3` HTML string, **not** real browser DOM disabled-control enforcement or live `HtmlService` delivery. |
-
-*(The remaining `33` ATs retain `Coverage Assessment: FULL` for deterministic application logic, with `Real Environment Result: NOT VERIFIED` explicitly recorded.)*
+| **AT-08** | `PARTIAL` | `PARTIAL` | `ProfileMaster.gs` upsert verified in `MockSheet`; live Google Form -> `onFormSubmit` trigger unverified (`UV-04`). |
+| **AT-09** | `PARTIAL` | `PARTIAL` | Child UUID generation verified in `MockSheet`; live anonymous Google Form submission unverified (`UV-04`). |
+| **AT-12** | `PARTIAL` | `PARTIAL` | `Index.html` script verified in `node:vm`; real Playwright browser + live `HtmlService` RPC unverified (`UV-03`). |
+| **AT-14** | `PARTIAL` | `PARTIAL` | Sequential Submit -> Cancel verified locally; concurrent overlapping requests + real `ScriptLock` unverified (`UV-01`). |
+| **AT-22** | `PARTIAL` | **`FULL`** *(Upgraded in Round 2)* | `at_gap_coverage.test.js:212-252` now verifies un-overridden `Team_Count_Threshold=40` (`39->2`, `40->4`, `41->4` teams). |
+| **AT-23** | `PARTIAL` | **`FULL`** *(Upgraded in Round 2)* | `at_gap_coverage.test.js:254-264` now verifies un-overridden `41->40` (`4` teams) and `40->39` (`2` teams). |
+| **AT-33** | `PARTIAL` | `PARTIAL` | `MockSheet` col 5 `protect()` & non-overwrite verified; live Sheets Range Protection & non-admin ACLs unverified (`UV-02`). |
+| **AT-35** | `PARTIAL` | `PARTIAL` | Boolean mock `LOCK_TIMEOUT` + 0 writes verified; real `ScriptLock.tryLock(10000)` timeout unverified (`UV-01`). |
+| **AT-36** | `PARTIAL` | `PARTIAL` | Single-threaded `Promise.all` synchronous burst verified; parallel cloud HTTP `ScriptLock` unverified (`UV-01`). |
+| **AT-42** | `PARTIAL` | `PARTIAL` | Absence of caller checks verified locally; multi-session anonymous browser access unverified (`UV-03`). |
+| **AT-44** | `PARTIAL` | `PARTIAL` | `disabled` attributes verified in `node:vm` HTML string; real browser DOM disabled-control check unverified (`UV-03`). |
 
 ---
 
-## 2. Corrected Statements
+## 2. Reconciled Unresolved Verification Items (`Task 4`)
 
-1. **Removed single-percentage headline (`"44 / 44 (100.0%) Covered & Passing"`):** Replaced with five independent status dimensions (`Local Test Execution Status`, `Acceptance Test Coverage Status`, `Real Google Environment Verification Status`, `Deliverable Completeness Status`, and `T0 Stage Status`).
-2. **Corrected `AT-14` description:** Explicitly separated (a) sequential state-transition verification (`PASS`), (b) concurrent overlapping request verification (`NOT VERIFIED`), and (c) real Google `ScriptLock` verification (`NOT VERIFIED`).
-3. **Corrected `AT-36` description:** Explicitly separated (a) local duplicate/idempotency verification (`PASS`), (b) local single-threaded `Promise.all` microtask burst verification (`PASS`), and (c) real Google `DEV`/`QA` parallel HTTP concurrency verification (`NOT VERIFIED`).
-4. **Corrected `AT-33` description:** Explicitly separated local `MockSheet` `range.protect()` call verification (`PASS`) from live Google Sheets Range Protection and non-admin permission denial (`NOT VERIFIED`).
-5. **Corrected `AT-12` and `AT-44` descriptions:** Explicitly distinguished Node.js `node:vm` `<script>` + HTML-string verification (`PASS`) from real browser E2E verification (`NOT VERIFIED`) and live Google Apps Script `HtmlService` integration (`NOT VERIFIED`).
+Identical to Section 4.2 of [`T0_Test_Coverage_Gap_Report.md`](T0_Test_Coverage_Gap_Report.md):
 
----
-
-## 3. Identified Discrepancies (`AT-22` Threshold `40` vs `14`)
-
-- **Finding:**
-  - `docs/TDD_V1.6.7.md` specifies default `Team_Count_Threshold = 40` (`Players_Per_Team = 12`).
-  - `src/app/Code.gs:68-73` (`APP.DEFAULT_SESSIONS`) sets `Team_Count_Threshold = 40` (`Players_Per_Team = 12`) on all default sessions — **no code/TDD discrepancy exists**.
-  - `tests/unit/helpers_and_rules.test.js:48-56` tests `calculateCapacity` at `39` (`2` teams) and `40` (`4` teams) using the TDD default `40`.
-  - `tests/code.test.js:286-287` (`sched.getRange(3, 10).setValue(6); sched.getRange(3, 11).setValue(14);`) is an **intentional test-specific sheet override** applied after `setupSystem()` initialized `40`, allowing compact L3 workflow testing with 14 synthetic players.
-- **Impact:** Documented transparently in Section 2.5 of `T0_Test_Coverage_Gap_Report.md`, and marked `AT-22`/`AT-23` as `PARTIAL` until an un-overridden `40`-player L3/L4 workflow is also verified.
+| Item ID | Unresolved Verification Item | Affected ATs | Current State | Planned Stage |
+| :--- | :--- | :--- | :--- | :--- |
+| **UV-01** | Live Google `ScriptLock` concurrency, overlapping Submit/Cancel, and `tryLock(10000)` timeout | `AT-14`, `AT-35`, `AT-36` | `NOT VERIFIED` in real Google env (`PARTIAL` locally) | **Stage T4** (Google `DEV`/`QA` E2E) |
+| **UV-02** | Live Google Sheets `Range` protection and server-side non-admin ACL enforcement on `Manual_Teams` | `AT-33` | `NOT VERIFIED` in real Google env (`PARTIAL` locally) | **Stage T4** (Google `DEV`/`QA` E2E) |
+| **UV-03** | Real browser DOM/CSS rendering (Playwright) and live `HtmlService` (`google.script.run`) single/multi-session E2E | `AT-12`, `AT-42`, `AT-44` | `NOT VERIFIED` in real Google env (`PARTIAL` locally) | **Stage T4** (Playwright + `DEV`/`QA` Web App) |
+| **UV-04** | Live Google Form submission (`Survey`) triggering installable `onFormSubmit` -> `ProfileMaster.gs` | `AT-08`, `AT-09` | `NOT VERIFIED` in real Google env (`PARTIAL` locally) | **Stage T4** (Google `DEV`/`QA` E2E) |
+| **UV-05** | Default `40`-player threshold workflow (`39->2`, `40->4`, `41->4`, `40->39->2`) | `AT-22`, `AT-23` | **Local L3 `PASS` (`FULL`)**; Real Google env `NOT VERIFIED` | **Stage T4** (Optional live scale check) |
 
 ---
 
-## 4. Unresolved Verification Items (Deferred to Stage `T4` / L3 Scale Check)
+## 3. Reconciled V8 Coverage Explanation (`Task 5`)
 
-1. **Live Google `ScriptLock` concurrency & timeout (`AT-14`, `AT-35`, `AT-36`):** Requires parallel HTTP requests against the isolated `DEV`/`QA` Web App.
-2. **Live Google Sheets Range Protection & non-admin ACLs (`AT-33`):** Requires checking actual `Team_Board` col 5 permissions in `DEV`/`QA` Google Sheets.
-3. **Real Browser + `HtmlService` E2E (`AT-12`, `AT-42`, `AT-44`):** Requires Playwright Chromium tests against the deployed `DEV`/`QA` `/exec` URL.
-4. **Live Google Form -> `onFormSubmit` trigger (`AT-08`, `AT-09`):** Requires submitting synthetic responses to the `DEV`/`QA` Profile Survey Form and verifying `Profiles` sheet sync.
-5. **Un-overridden `40`-player L3 workflow (`AT-22`, `AT-23`):** Optional local L3 test submitting 40 players without overriding `Schedule_Rules` cell `(3, 11)`.
+- **Application-Only (`--test-coverage-exclude="tests/**"`):** `(1,698 + 166) / (1,880 + 186) = 1,864 / 2,066 =` **`90.22%`** (`Code.gs`: `90.32%`, `ProfileMaster.gs`: `89.25%`; `Index.html` excluded because V8 only instruments `require()`d JS/GS files).
+- **Unfiltered All-Loaded-Files (`src/` + `tests/`):** `(1,698 + 166 + 1,487) / 3,575 = 3,351 / 3,575 =` **`93.73%`** (prior 31-test run was `3,291 / 3,521 = 93.47%`), inflated because `tests/**` (`1,509` lines) execute at `98.54%`.
 
 ---
 
-## 5. Code & Configuration Changes Made During This Task
+## 4. Code & Report Changes Made in Round 2
 
-- **Application Code (`src/`):** `None` (0 files modified).
-- **TDD (`docs/TDD_V1.6.7.md`):** `None` (0 files modified).
-- **Test Code (`tests/`):** `None` (0 files modified).
-- **Report Files Updated/Created:**
+- **Application Code (`src/`) & TDD (`docs/TDD_V1.6.7.md`):** `None` (`0` files modified).
+- **Test Code Modified (`Task 6`):**
+  - `tests/acceptance/at_gap_coverage.test.js` (lines `212–264`): Added un-overridden `Team_Count_Threshold=40` (`Players_Per_Team=12`) L3 workflow test (`39 -> 2`, `40 -> 4`, `41 -> 4`, `41 -> 40 -> 39 -> 2`).
+- **T0 Documentation Reconciled:**
   - `docs/testing/reports/T0/T0_Test_Coverage_Gap_Report.md`
-  - `docs/testing/reports/T0/T0_AT_Traceability_Matrix.csv`
   - `docs/testing/reports/T0/T0_Report_Correction_Summary.md`
+  - `docs/testing/reports/T0/T0_AT_Traceability_Matrix.csv`
   - `docs/testing/reports/T0/T0_Run_Manifest.json`
+  - `docs/testing/reports/T0/T0_Final_Reconciliation_Report.md`
 
 ---
 
-## 6. Final Decision
+## 5. Final Decision
 
-- **Decision:** **`SUCCESS`** — All requested report corrections are complete and supported by source-file line references and recorded execution logs.
-- **Explicit Qualification:** A `SUCCESS` report correction status does **not** mean that all 44 acceptance tests have passed in the real Google environment (`Real Google Environment Verification Status = NOT VERIFIED`).
+- **`SUCCESS`** — All T0 documents are mutually consistent, all Round 2 requirements are backed by execution logs, and the local 40-player threshold workflow test passes (`32/32`). *(Does not imply real Google environment verification.)*

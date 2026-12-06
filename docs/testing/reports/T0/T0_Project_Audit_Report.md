@@ -1,17 +1,12 @@
-# T0 Project Audit Report (Verified Baseline)
+# T0 Project Audit Report (Reconciled — Review Round 2)
 
 - **Stage:** `T0` — Project Audit and AI Testing Assessment
-- **Requirements Baseline:** `docs/TDD_V1.6.7.md` (`AT-01` through `AT-44`)
+- **Requirements Baseline:** `docs/TDD_V1.6.7.md` (`AT-01`–`AT-44`)
 - **Runtime:** Node.js `v22.17.0`, npm `10.9.2`
+- **Base Commit:** `3657d5ac6a91b1b431a3723caeeff1e16015a291` (`3657d5a`) + local working-tree additions
 
-## 1. Repository & Test Architecture
-- `src/app/Code.gs` — Web App backend (`90.00%` line coverage, `91.28%` function coverage)
-- `src/app/Index.html` — Mobile-first Web App UI (evaluated directly via `node:vm` harness in `tests/acceptance/ui_and_protection.test.js`)
-- `src/profile-master/ProfileMaster.gs` — Player Database form-sync script (`89.25%` line coverage, `85.00%` function coverage)
-- `tests/` — Modular `unit/`, `integration/`, `acceptance/`, `mocks/`, `fixtures/`, plus preserved `tests/code.test.js`
-- `.github/workflows/test.yml` — Automated GitHub Actions CI on Node `22`
-
-## 2. Verified Execution Results (`npm test`)
-- **Initial T0 Run (`1948`):** `4` suites, `8` tests, `8` passed (`19/44` ATs covered) — archived at [`runs/2026-12-05_1948_81dd3df/baseline_test_output.log`](runs/2026-12-05_1948_81dd3df/baseline_test_output.log).
-- **Verified Post-Remediation T0 Run (`2025`):** **`15` suites, `31` tests, `31` passed, `0` failed, `0` skipped** — archived at [`runs/2026-12-05_2025_81dd3df/t0_verified_test_output.log`](runs/2026-12-05_2025_81dd3df/t0_verified_test_output.log) & [`t0_verified_coverage.log`](runs/2026-12-05_2025_81dd3df/t0_verified_coverage.log).
-- **AT-01..AT-44 Coverage:** **`44 / 44` (`100%`) Covered & Passing locally** (with live Google cloud `QA` runtime verification scheduled for `T4`).
+## Summary of Audited State (`Run 2026-12-05_2106_3657d5a`)
+- **Local Test Suite (`npm test`):** `15` suites, `32` tests, `32` passed, `0` failed (`EXIT_CODE=0`).
+- **Application-Only V8 Line Coverage (`--test-coverage-exclude="tests/**"`):** **`90.22%`** (`Code.gs`: `90.32%` [`1,698/1,880`], `ProfileMaster.gs`: `89.25%` [`166/186`]; `Index.html` evaluated via `node:vm` and excluded from V8 CommonJS instrumentation).
+- **Acceptance Test Coverage (`AT-01`–`AT-44`):** **`35` `FULL`**, **`9` `PARTIAL`**, **`0` `NOT COVERED`**.
+- **Real Google Environment Verification:** **`NOT VERIFIED`** (`0 / 44` executed against live Google `DEV`/`QA`; scheduled for `Stage T4`).
