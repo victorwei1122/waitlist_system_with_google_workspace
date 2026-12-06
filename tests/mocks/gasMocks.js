@@ -168,6 +168,7 @@ class MockSpreadsheet {
     this.sheets = [];
   }
 
+  getId() { return this.id; }
   setSpreadsheetTimeZone() {}
   getSheetByName(n) { return this.sheets.find((s) => s.name === n) || null; }
   getSheets() { return this.sheets; }

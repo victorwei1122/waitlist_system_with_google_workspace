@@ -14,6 +14,7 @@
 
 const APP = {
   ENV_NAME: 'prod',
+  DEFAULT_ADMIN_PIN: 'mgsa2026',
   TIME_ZONE: 'America/Toronto',
   LOCK_TIMEOUT_MS: 10000,
   PROFILE_SHEET_ID: '1vpuK1hzmQdFj9cvtrbq8RCg1guGcYd8K_8XTp9ARg2c',
@@ -104,42 +105,115 @@ function getScriptProp_(key, fallback) {
   return fallback;
 }
 
+function getGeneratedEnvConfig_() {
+  if (typeof GENERATED_ENV_CONFIG !== 'undefined' && GENERATED_ENV_CONFIG) {
+    return GENERATED_ENV_CONFIG;
+  }
+  try {
+    if (typeof require === 'function' && typeof __dirname !== 'undefined') {
+      const fs = require('node:fs');
+      const path = require('node:path');
+      const envDir = path.join(__dirname, '..', '..', 'config', 'env');
+      if (fs.existsSync(envDir)) {
+        const byMasterSheetId = {};
+        fs.readdirSync(envDir).forEach(function (file) {
+          if (!file.endsWith('.json')) return;
+          const cfg = JSON.parse(fs.readFileSync(path.join(envDir, file), 'utf8'));
+          if (cfg.pickupMasterSheetId) {
+            byMasterSheetId[cfg.pickupMasterSheetId] = {
+              env: cfg.env,
+              profileSheetId: cfg.profileSheetId,
+              profileFormUrl: cfg.profileFormUrl,
+            };
+          }
+        });
+        return { ENV_BY_MASTER_SHEET_ID: byMasterSheetId };
+      }
+    }
+  } catch (_) {}
+  return null;
+}
+
+function detectBoundEnv_() {
+  const gen = getGeneratedEnvConfig_();
+  try {
+    if (gen && gen.ENV_BY_MASTER_SHEET_ID && typeof SpreadsheetApp !== 'undefined') {
+      const ss = SpreadsheetApp.getActiveSpreadsheet();
+      if (ss && typeof ss.getId === 'function') {
+        const hit = gen.ENV_BY_MASTER_SHEET_ID[String(ss.getId() || '')];
+        if (hit) return hit;
+      }
+    }
+  } catch (_) {}
+  return gen && gen.ENV_NAME
+    ? { env: gen.ENV_NAME, profileSheetId: gen.PROFILE_SHEET_ID, profileFormUrl: gen.PROFILE_FORM_URL }
+    : null;
+}
+
 function getEnvName_() {
-  return getScriptProp_('ENV_NAME', APP.ENV_NAME).toLowerCase();
+  const detected = detectBoundEnv_();
+  return getScriptProp_('ENV_NAME', detected ? detected.env : APP.ENV_NAME).toLowerCase();
 }
 
 function getProfileSheetId_() {
-  return getScriptProp_('PROFILE_SHEET_ID', APP.PROFILE_SHEET_ID);
+  const detected = detectBoundEnv_();
+  return getScriptProp_('PROFILE_SHEET_ID', detected ? detected.profileSheetId : APP.PROFILE_SHEET_ID);
 }
 
 function getProfileFormUrl_() {
-  return getScriptProp_('PROFILE_FORM_URL', APP.PROFILE_FORM_URL);
+  const detected = detectBoundEnv_();
+  return getScriptProp_('PROFILE_FORM_URL', detected ? detected.profileFormUrl : APP.PROFILE_FORM_URL);
+}
+
+function getAdminPin_() {
+  return getScriptProp_('ADMIN_PIN', APP.DEFAULT_ADMIN_PIN);
+}
+
+function verifyAdminPin_(pin) {
+  const provided = String(pin == null ? '' : pin).trim();
+  const expected = getAdminPin_();
+  return Boolean(provided && provided === expected);
 }
 
 /**
  * Sets Script Properties for the current Apps Script deployment (dev / qa / uat / prod).
  * Run once per environment from the Apps Script editor or via `clasp run`.
  */
-function configureEnvironment(envName, profileSheetId, profileFormUrl) {
+function configureEnvironment(envName, profileSheetId, profileFormUrl, adminPin) {
   const props = PropertiesService.getScriptProperties();
   const updates = {};
   if (envName) updates.ENV_NAME = String(envName).trim().toLowerCase();
   if (profileSheetId) updates.PROFILE_SHEET_ID = String(profileSheetId).trim();
   if (profileFormUrl) updates.PROFILE_FORM_URL = String(profileFormUrl).trim();
+  if (adminPin) updates.ADMIN_PIN = String(adminPin).trim();
   props.setProperties(updates, false);
   return props.getProperties();
 }
 
 function doGet(e) {
   const params = (e && e.parameter) || {};
-  const payload = getPageData(String(params.session || ''));
   const env = getEnvName_();
-  const title = env === 'prod' ? 'MGSA Pickup Soccer' : '[' + env.toUpperCase() + '] MGSA Pickup Soccer';
+  const prefix = env === 'prod' ? '' : '[' + env.toUpperCase() + '] ';
+  const pageMode = String(params.page || params.mode || '').trim().toLowerCase();
+
+  if (pageMode === 'admin') {
+    const t = HtmlService.createTemplateFromFile('Admin');
+    t.adminBootJson = JSON.stringify({
+      env: env,
+      initialSession: String(params.session || ''),
+    }).replace(/</g, '\\u003c');
+    return t
+      .evaluate()
+      .setTitle(prefix + 'MGSA Admin Console')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  }
+
+  const payload = getPageData(String(params.session || ''));
   const t = HtmlService.createTemplateFromFile('Index');
   t.initialPayloadJson = JSON.stringify(payload).replace(/</g, '\\u003c');
   return t
     .evaluate()
-    .setTitle(title)
+    .setTitle(prefix + 'MGSA Pickup Soccer')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
@@ -344,6 +418,319 @@ function rebuildAllCurrentTeams() {
     }
   });
   alertOrLog_('Rebuilt: ' + (done.join(', ') || '(none)'), 'Rebuild Teams');
+}
+
+// ============================================================================
+// ADMIN CONSOLE API (PIN-GATED TEAM SPLIT & SCHEDULE_RULES MANAGEMENT)
+// ============================================================================
+
+function serializeRuleValue_(v) {
+  if (v instanceof Date || Object.prototype.toString.call(v) === '[object Date]') {
+    const p = getZonedParts_(v.getTime(), APP.TIME_ZONE);
+    const pad = function (n) { return String(n).padStart(2, '0'); };
+    return p.year + '-' + pad(p.month) + '-' + pad(p.day) + ' ' + pad(p.hour) + ':' + pad(p.minute);
+  }
+  return String(v == null ? '' : v).trim();
+}
+
+function buildAdminDataInternal_(ss, sessionCode, now) {
+  if (!ss.getSheetByName(APP.SHEETS.SCHEDULE) || !ss.getSheetByName(APP.SHEETS.REG) || !ss.getSheetByName(APP.SHEETS.BOARD)) {
+    setupInternal_(ss);
+  }
+  const sessions = loadSessions_(ss, now);
+  let item = chooseSession_(sessions, sessionCode, now);
+  if (!item && sessions.length) {
+    item = findSession_(sessions, sessionCode) || sessions[0];
+  }
+
+  const scheduleRules = readScheduleRules_(ss).map(function (r) {
+    const w = computeCycleWindow(r, now, APP.TIME_ZONE);
+    return {
+      sessionCode: r.sessionCode,
+      sessionTitle: r.sessionTitle,
+      enabled: Boolean(r.enabled),
+      location: r.location,
+      clearRule: serializeRuleValue_(r.clearRule),
+      openRule: serializeRuleValue_(r.openRule),
+      closeRule: serializeRuleValue_(r.closeRule),
+      eventRule: serializeRuleValue_(r.eventRule),
+      minTeamPlayers: r.minTeamPlayers,
+      playersPerTeam: isNaN(r.playersPerTeam) ? 12 : r.playersPerTeam,
+      teamCountThreshold: r.teamCountThreshold,
+      defaultTeamCount: r.defaultTeamCount,
+      teamGenerationDelayMinutes: r.teamGenerationDelayMinutes,
+      computedState: w.ok ? w.state : 'ERROR',
+      computedCycleKey: w.ok ? w.cycleKey : '',
+      computedEventDisplay: w.ok ? w.eventDisplay : w.error,
+    };
+  });
+
+  if (!item || !item.win.ok) {
+    return {
+      ok: true,
+      env: getEnvName_(),
+      hasActiveSession: false,
+      pageData: null,
+      activePlayers: [],
+      waitlistPlayers: [],
+      rawManualTeams: '',
+      scheduleRules: scheduleRules,
+    };
+  }
+
+  const boardState = ensureBoardUpToDate_(ss, item, now);
+  const regs = (boardState && boardState.regs) || readRegistrations_(ss);
+  const rawManualTeams = String(
+    (boardState ? boardState.manualText : readManualTeams_(ss, item.win.cycleKey, item.rule.sessionCode)) || ''
+  );
+  const pageData = buildPayload_(ss, sessions, item, now, regs, rawManualTeams);
+
+  const cycleRows = regs.rows.filter(function (r) {
+    return r.v.Cycle_Key === item.win.cycleKey && r.v.Session_Code === item.rule.sessionCode;
+  });
+  const activePlayers = cycleRows
+    .filter(function (r) { return r.v.Status === 'ACTIVE'; })
+    .map(toPlayerObj_)
+    .sort(comparePlayerFirst_)
+    .map(function (p, i) {
+      return {
+        order: i + 1,
+        name: p.name,
+        email: p.email,
+        skill: p.skill,
+        position: p.position,
+        ageGroup: p.ageGroup,
+      };
+    });
+
+  const waitlistPlayers = cycleRows
+    .filter(function (r) { return r.v.Status === 'WAITLIST'; })
+    .map(toPlayerObj_)
+    .sort(comparePlayerWaitlist_)
+    .map(function (p, i) {
+      return {
+        order: i + 1,
+        name: p.name,
+        email: p.email,
+        skill: p.skill,
+        position: p.position,
+        ageGroup: p.ageGroup,
+      };
+    });
+
+  return {
+    ok: true,
+    env: getEnvName_(),
+    hasActiveSession: true,
+    pageData: pageData,
+    activePlayers: activePlayers,
+    waitlistPlayers: waitlistPlayers,
+    rawManualTeams: rawManualTeams,
+    scheduleRules: scheduleRules,
+  };
+}
+
+function getAdminData(pin, sessionCode, optNow) {
+  if (!verifyAdminPin_(pin)) {
+    return err_('UNAUTHORIZED', 'Invalid admin passcode.');
+  }
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const now = nowMs_(optNow);
+    return buildAdminDataInternal_(ss, String(sessionCode || ''), now);
+  } catch (e) {
+    logError_('getAdminData', 'SERVER_ERROR', sessionCode, '', e);
+    return err_('SERVER_ERROR', 'Unable to load admin data.');
+  }
+}
+
+/**
+ * Explicit administrator save/clear of Manual_Teams from the Admin Web App.
+ * Note: Automatic system rebuilds still NEVER touch Manual_Teams (§10.5).
+ */
+function adminSaveManualTeams(pin, sessionCode, manualText, optNow) {
+  if (!verifyAdminPin_(pin)) {
+    return err_('UNAUTHORIZED', 'Invalid admin passcode.');
+  }
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
+    return err_('LOCK_TIMEOUT', 'System busy. Please retry.');
+  }
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const now = nowMs_(optNow);
+    const sessions = loadSessions_(ss, now);
+    const item = findSession_(sessions, sessionCode) || chooseSession_(sessions, sessionCode, now);
+    if (!item || !item.win.ok) {
+      return err_('SCHEDULE_CONFIG_ERROR', 'Target session is unavailable.');
+    }
+
+    const sheet = ss.getSheetByName(APP.SHEETS.BOARD);
+    const map = headerMap_(sheet);
+    if (!map.Cycle_Key || !map.Session_Code || !map.Manual_Teams) {
+      return err_('TEAM_BOARD_ERROR', 'Team_Board headers missing.');
+    }
+
+    let row = findBoardRow_(sheet, map, item.win.cycleKey, item.rule.sessionCode);
+    if (row === -1) {
+      ensureBoardUpToDate_(ss, item, now);
+      row = findBoardRow_(sheet, map, item.win.cycleKey, item.rule.sessionCode);
+      if (row === -1) {
+        row = Math.max(sheet.getLastRow() + 1, 2);
+        sheet.getRange(row, map.Cycle_Key).setValue(item.win.cycleKey);
+        sheet.getRange(row, map.Session_Code).setValue(item.rule.sessionCode);
+      }
+    }
+
+    const cleaned = String(manualText == null ? '' : manualText).replace(/\r\n/g, '\n').trim();
+    sheet.getRange(row, map.Manual_Teams).setValue(cleaned);
+
+    return buildAdminDataInternal_(ss, item.rule.sessionCode, now);
+  } catch (e) {
+    logError_('adminSaveManualTeams', 'SERVER_ERROR', sessionCode, '', e);
+    return err_('SERVER_ERROR', (e && e.message) || 'Failed to save manual teams.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function adminRebuildTeams(pin, sessionCode, optNow) {
+  if (!verifyAdminPin_(pin)) {
+    return err_('UNAUTHORIZED', 'Invalid admin passcode.');
+  }
+  const reb = rebuildTeams(sessionCode, '', optNow);
+  if (!reb.ok) return reb;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return buildAdminDataInternal_(ss, sessionCode, nowMs_(optNow));
+}
+
+function adminSaveScheduleRule(pin, ruleInput, optNow) {
+  if (!verifyAdminPin_(pin)) {
+    return err_('UNAUTHORIZED', 'Invalid admin passcode.');
+  }
+  const input = ruleInput || {};
+  const code = String(input.sessionCode || '').trim().toUpperCase().replace(/\s+/g, '_');
+  if (!/^[A-Z0-9_]{2,32}$/.test(code)) {
+    return err_('SCHEDULE_CONFIG_ERROR', 'Session_Code must be 2–32 letters, numbers, or underscores (e.g., SAT_AM or THU_SPECIAL).');
+  }
+
+  const title = String(input.sessionTitle || code).trim();
+  const enabled = Boolean(input.enabled);
+  const location = String(input.location || 'TBD').trim();
+  const clearRule = String(input.clearRule || '').trim();
+  const openRule = String(input.openRule || '').trim();
+  const closeRule = String(input.closeRule || '').trim();
+  const eventRule = String(input.eventRule || '').trim();
+  const minTeamPlayers = parseInt(input.minTeamPlayers, 10);
+  const playersPerTeam = parseInt(input.playersPerTeam, 10);
+  const teamCountThreshold = parseInt(input.teamCountThreshold, 10);
+  const defaultTeamCount = parseInt(input.defaultTeamCount, 10) === 4 ? 4 : 2;
+  const delayMinutes = Number(input.teamGenerationDelayMinutes);
+
+  if (!Number.isInteger(minTeamPlayers) || minTeamPlayers < 2) {
+    return err_('SCHEDULE_CONFIG_ERROR', 'Min_Team_Players must be an integer >= 2.');
+  }
+  if (!Number.isInteger(playersPerTeam) || playersPerTeam < 1) {
+    return err_('SCHEDULE_CONFIG_ERROR', 'Players_Per_Team must be an integer >= 1.');
+  }
+  if (!Number.isInteger(teamCountThreshold) || teamCountThreshold < 4) {
+    return err_('SCHEDULE_CONFIG_ERROR', 'Team_Count_Threshold must be an integer >= 4.');
+  }
+  if (!isFinite(delayMinutes) || delayMinutes < 0) {
+    return err_('SCHEDULE_CONFIG_ERROR', 'Team_Generation_Delay_Minutes must be >= 0.');
+  }
+
+  const candidateRule = {
+    sessionCode: code,
+    sessionTitle: title,
+    enabled: enabled,
+    location: location,
+    clearRule: clearRule,
+    openRule: openRule,
+    closeRule: closeRule,
+    eventRule: eventRule,
+    minTeamPlayers: minTeamPlayers,
+    playersPerTeam: playersPerTeam,
+    teamCountThreshold: teamCountThreshold,
+    defaultTeamCount: defaultTeamCount,
+    teamGenerationDelayMinutes: delayMinutes,
+  };
+
+  const now = nowMs_(optNow);
+  const winCheck = computeCycleWindow(candidateRule, now, APP.TIME_ZONE);
+  if (!winCheck.ok) {
+    return err_('SCHEDULE_CONFIG_ERROR', winCheck.error);
+  }
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
+    return err_('LOCK_TIMEOUT', 'System busy. Please retry.');
+  }
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (!ss.getSheetByName(APP.SHEETS.SCHEDULE)) setupInternal_(ss);
+    const sheet = ss.getSheetByName(APP.SHEETS.SCHEDULE);
+    const map = headerMap_(sheet);
+    const last = sheet.getLastRow();
+    let targetRow = -1;
+
+    if (last >= 2 && map.Session_Code) {
+      const codes = sheet.getRange(2, map.Session_Code, last - 1, 1).getValues();
+      for (let i = 0; i < codes.length; i++) {
+        if (String(codes[i][0] || '').trim().toUpperCase() === code) {
+          targetRow = i + 2;
+          break;
+        }
+      }
+    }
+    if (targetRow === -1) {
+      targetRow = Math.max(last + 1, 2);
+    }
+
+    const rowValues = [
+      code,
+      title,
+      enabled,
+      location,
+      clearRule,
+      openRule,
+      closeRule,
+      eventRule,
+      minTeamPlayers,
+      playersPerTeam,
+      teamCountThreshold,
+      defaultTeamCount,
+      delayMinutes,
+    ];
+    sheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
+    sheet.getRange(targetRow, 5, 1, 4).setNumberFormat('@');
+    sheet.getRange(targetRow, 3, 1, 1).insertCheckboxes();
+
+    if (enabled && winCheck.ok) {
+      const profiles = loadProfiles_(true);
+      const regs = readRegistrations_(ss);
+      reconcileAndRebuildInternal_(ss, regs, candidateRule, winCheck, winCheck.cycleKey, now, profiles.ok ? profiles : null, 'REBUILD');
+    }
+
+    return buildAdminDataInternal_(ss, code, now);
+  } catch (e) {
+    logError_('adminSaveScheduleRule', 'SERVER_ERROR', code, '', e);
+    return err_('SERVER_ERROR', (e && e.message) || 'Failed to save schedule rule.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function adminChangePin(currentPin, newPin) {
+  if (!verifyAdminPin_(currentPin)) {
+    return err_('UNAUTHORIZED', 'Current admin passcode is incorrect.');
+  }
+  const cleanNew = String(newPin == null ? '' : newPin).trim();
+  if (cleanNew.length < 4) {
+    return err_('INVALID_INPUT', 'New passcode must be at least 4 characters.');
+  }
+  PropertiesService.getScriptProperties().setProperties({ ADMIN_PIN: cleanNew }, false);
+  return { ok: true };
 }
 
 // ============================================================================
@@ -1876,5 +2263,10 @@ if (typeof module !== 'undefined' && module.exports) {
     getEnvName_,
     getProfileSheetId_,
     getProfileFormUrl_,
+    getAdminData,
+    adminSaveManualTeams,
+    adminRebuildTeams,
+    adminSaveScheduleRule,
+    adminChangePin,
   };
 }

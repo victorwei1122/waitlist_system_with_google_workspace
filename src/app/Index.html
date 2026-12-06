@@ -656,30 +656,15 @@
       <button type="button" class="refresh-btn" onclick="reload()">↻ Refresh</button>
     </div>
 
-    <!-- Clean 2-Tab Navigation: Player Sign-Up vs Admin / Teams -->
-    <div class="nav-tabs">
-      <button type="button" class="nav-tab active" id="tabSignup" onclick="setTab('signup')">
-        ⚽ Sign Up &amp; Roster
-      </button>
-      <button type="button" class="nav-tab" id="tabAdmin" onclick="setTab('admin')">
-        🛡️ Admin · Team Split
-      </button>
-    </div>
-
     <div id="error"></div>
 
-    <!-- Always at Top: Match Hero Info -->
+    <!-- 1. Match Hero Info -->
     <section id="s1"></section>
 
-    <!-- TAB 1: PLAYER VIEW (1. Register right under title -> 2. Live Roster at bottom) -->
+    <!-- 2. Sign Up / Cancel -> 3. Live Roster at bottom -->
     <div id="playerView">
       <section class="card" id="s3"></section>
       <section class="card" id="sRoster"></section>
-    </div>
-
-    <!-- TAB 2: ADMIN VIEW (Auto Teams & Manual Teams separated to avoid player confusion) -->
-    <div id="adminView" style="display:none;">
-      <section class="card" id="sAdminTeams"></section>
     </div>
   </div>
 
@@ -688,7 +673,6 @@
     var RECENT_KEY = 'mgsa_recent_emails';
     var state = {
       data: <?!= initialPayloadJson ?>,
-      activeTab: 'signup',
       email: '',
       recentEmails: [],
       directory: [],
@@ -744,15 +728,6 @@
       return state.data && state.data.sessionMeta ? state.data.sessionMeta.sessionCode : '';
     }
 
-    function setTab(tab) {
-      state.activeTab = tab;
-      document.getElementById('tabSignup').className = 'nav-tab' + (tab === 'signup' ? ' active' : '');
-      document.getElementById('tabAdmin').className = 'nav-tab' + (tab === 'admin' ? ' active' : '');
-      document.getElementById('playerView').style.display = tab === 'signup' ? '' : 'none';
-      document.getElementById('adminView').style.display = tab === 'admin' ? '' : 'none';
-      document.getElementById('appWrap').className = tab === 'admin' ? 'wrap wide' : 'wrap';
-    }
-
     function render() {
       var d = state.data;
       var envBadge = document.getElementById('envBadge');
@@ -766,22 +741,21 @@
       if (!d || !d.ok) {
         document.getElementById('error').innerHTML =
           '<div class="card"><div class="note n-amber">' + esc((d && d.error) || 'Unable to load.') + '</div></div>';
-        ['s1', 'playerView', 'adminView'].forEach(function (id) {
+        ['s1', 'playerView'].forEach(function (id) {
           document.getElementById(id).style.display = 'none';
         });
         return;
       }
       document.getElementById('error').innerHTML = '';
       document.getElementById('s1').style.display = '';
-      setTab(state.activeTab);
+      document.getElementById('playerView').style.display = '';
 
       renderHero(d);
       renderRegistration(d);
       renderLiveRoster(d);
-      renderAdminTeams(d);
     }
 
-    // 1. TOP HERO — Match Title, Event Time & Location
+    // 1. TOP HERO — Match Title, Event Time, Location & Optional Session Switcher
     function renderHero(d) {
       var m = d.sessionMeta;
       var statusBadge = m.state === 'OPEN'
@@ -926,64 +900,6 @@
       }
 
       document.getElementById('sRoster').innerHTML = html;
-    }
-
-    // 4. SEPARATE ADMIN / TEAMS TAB — Auto Teams & Manual Teams
-    function renderAdminTeams(d) {
-      var r = d.rosterStats, a = d.autoTeams, mt = d.manualTeams;
-
-      function renderTeamCard(t) {
-        return '<div class="team-card">' +
-          '<div class="team-card-head">' +
-            '<span>' + esc(t.name) + ' (' + t.count + ')</span>' +
-            '<span class="team-skill-badge">Skill Total: ' + t.skillTotal + '</span>' +
-          '</div>' +
-          '<ol class="team-list">' +
-            t.players.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') +
-          '</ol>' +
-        '</div>';
-      }
-
-      var autoHtml = '';
-      if (a.status === 'GROUPED') {
-        autoHtml = a.teams.map(renderTeamCard).join('');
-      } else {
-        autoHtml = '<div class="note n-amber">' + esc(a.message) + '</div>';
-      }
-      if (a.waitlist && a.waitlist.length) {
-        autoHtml += '<div class="roster-section-label">FIFO Waiting List (' + a.waitlist.length + ')</div>' +
-          '<ol class="team-list">' + a.waitlist.map(function (p) { return '<li>' + esc(p.name) + '</li>'; }).join('') + '</ol>';
-      }
-
-      var manualHtml = '';
-      if (mt.status === 'VALID') {
-        manualHtml = mt.teams.map(renderTeamCard).join('');
-      } else if (mt.status === 'NEEDS_REVIEW') {
-        manualHtml = '<div class="note n-red"><b>Manual roster needs review</b> — does not match current ACTIVE players.</div>' +
-          '<pre>' + esc(mt.text) + '</pre>';
-      } else {
-        manualHtml = '<div class="note n-muted">Not manually adjusted (admins can edit <b>Manual_Teams</b> in Google Sheets).</div>';
-      }
-
-      document.getElementById('sAdminTeams').innerHTML =
-        '<div class="card-header">' +
-          '<h2 class="card-title">🛡️ Admin · Team Split Overview</h2>' +
-        '</div>' +
-        '<div class="admin-banner">' +
-          'Auto Teams are generated by Snake Draft once open delay &amp; min players (' + r.minTeamPlayers + ') are met. ' +
-          'Admins can override final lineups in the <b>Team_Board → Manual_Teams</b> cell in Google Sheets.' +
-        '</div>' +
-        '<div class="roster-stats-row" style="margin-bottom:14px;">' +
-          '<span class="stat-pill">ACTIVE: ' + r.activeCount + '</span>' +
-          '<span class="stat-pill">WAITLIST: ' + r.waitlistCount + '</span>' +
-          '<span class="stat-pill">Teams: ' + r.teamCount + '</span>' +
-          '<span class="stat-pill">Per Team: ' + r.playersPerTeam + '</span>' +
-          '<span class="stat-pill">Capacity: ' + r.capacity + '</span>' +
-        '</div>' +
-        '<div class="admin-cols">' +
-          '<div><h3 style="margin:0 0 10px;font-size:0.96rem;">⚡ Auto-Generated Teams</h3>' + autoHtml + '</div>' +
-          '<div><h3 style="margin:0 0 10px;font-size:0.96rem;">✍️ Admin Manual Teams</h3>' + manualHtml + '</div>' +
-        '</div>';
     }
 
     function computeMatches(rawQuery) {

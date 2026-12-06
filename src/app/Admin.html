@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>MGSA Admin Console</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --text-soft: #334155;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --green: #16a34a;
+      --green-dark: #15803d;
+      --green-soft: #dcfce7;
+      --amber: #b45309;
+      --amber-soft: #fef3c7;
+      --red: #dc2626;
+      --red-soft: #fee2e2;
+      --blue: #2563eb;
+      --blue-soft: #eff6ff;
+      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 16px 14px 64px; }
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 10px; margin-bottom: 14px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1.08rem; }
+    .brand-shield {
+      width: 32px; height: 32px; border-radius: 10px;
+      background: linear-gradient(135deg, #1e293b, #0f172a);
+      color: #fff; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .env-badge {
+      display: inline-flex; align-items: center; padding: 2px 8px;
+      border-radius: 999px; font-size: 0.7rem; font-weight: 800; text-transform: uppercase;
+    }
+    .env-dev { background: #dbeafe; color: #1d4ed8; }
+    .env-qa { background: #fef3c7; color: #b45309; }
+    .env-uat { background: #f3e8ff; color: #7e22ce; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 18px; margin-bottom: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+    .card-head {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 10px; flex-wrap: wrap; margin-bottom: 12px;
+    }
+    .card-title { margin: 0; font-size: 1.02rem; font-weight: 800; }
+    .nav-tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      background: #e2e8f0; padding: 5px; border-radius: 14px; margin-bottom: 14px;
+    }
+    .nav-tab {
+      border: none; background: transparent; padding: 10px 12px;
+      border-radius: 10px; font-weight: 700; font-size: 0.9rem;
+      color: var(--text-soft); cursor: pointer;
+    }
+    .nav-tab.active { background: #fff; color: var(--text); box-shadow: var(--shadow-sm); }
+    .btn {
+      border: 1px solid var(--border); background: #fff; color: var(--text);
+      padding: 8px 13px; border-radius: 10px; font-size: 0.84rem;
+      font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--green); border-color: var(--green); color: #fff; }
+    .btn-blue { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .btn-danger { background: var(--red-soft); border-color: #fecaca; color: var(--red); }
+    .btn-sm { padding: 5px 10px; font-size: 0.78rem; border-radius: 8px; }
+    .note { padding: 10px 13px; border-radius: 10px; font-size: 0.85rem; margin-bottom: 12px; }
+    .n-green { background: var(--green-soft); color: var(--green-dark); }
+    .n-amber { background: var(--amber-soft); color: var(--amber); }
+    .n-red { background: var(--red-soft); color: var(--red); }
+    .n-blue { background: var(--blue-soft); color: var(--blue); }
+    .pills { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+    .pill {
+      padding: 5px 11px; border-radius: 999px; font-size: 0.78rem;
+      font-weight: 700; background: #f8fafc; border: 1px solid var(--border);
+    }
+    .session-pill { cursor: pointer; }
+    .session-pill.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .team-box {
+      border: 1px solid var(--border); border-radius: 12px; padding: 12px; background: #f8fafc;
+    }
+    .team-box-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-weight: 800; font-size: 0.9rem; margin-bottom: 8px;
+    }
+    .skill-pill {
+      background: var(--blue-soft); color: var(--blue);
+      padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700;
+    }
+    .assign-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 7px 10px; border-bottom: 1px solid var(--border); gap: 8px; font-size: 0.85rem;
+    }
+    .assign-row:last-child { border-bottom: none; }
+    .team-btn {
+      border: 1px solid var(--border); background: #fff; border-radius: 7px;
+      padding: 3px 9px; font-size: 0.76rem; font-weight: 800; cursor: pointer;
+    }
+    .team-btn.selected { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .input, textarea, select {
+      width: 100%; padding: 8px 10px; border: 1px solid var(--border);
+      border-radius: 9px; font-size: 0.86rem; font-family: inherit;
+    }
+    textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; min-height: 150px; }
+    .form-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px;
+    }
+    .field label { display: block; font-size: 0.75rem; font-weight: 700; color: var(--text-soft); margin-bottom: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); }
+    th { font-size: 0.75rem; text-transform: uppercase; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">
+        <span class="brand-shield">🛡️</span>
+        <span>MGSA Admin Console</span>
+        <span id="envBadge" class="env-badge" style="display:none;"></span>
+      </div>
+      <div style="display:flex;gap:8px;" id="topActions" style="display:none;">
+        <button type="button" class="btn btn-sm" onclick="reloadAdmin()">↻ Refresh</button>
+        <button type="button" class="btn btn-sm" onclick="lockAdmin()">🔒 Lock</button>
+      </div>
+    </div>
+
+    <div id="flash"></div>
+
+    <!-- PIN UNLOCK SCREEN -->
+    <div id="loginView" class="card" style="max-width:420px;margin:36px auto;">
+      <h2 class="card-title" style="margin-bottom:8px;">Admin Passcode Required</h2>
+      <p style="margin:0 0 14px;font-size:0.85rem;color:var(--muted);">
+        Enter the co-admin passcode to manage team splits and match settings.
+      </p>
+      <div style="display:flex;gap:8px;">
+        <input id="pinInput" type="password" class="input" placeholder="Enter admin passcode..." onkeydown="if(event.key==='Enter')unlockAdmin()" />
+        <button type="button" class="btn btn-primary" onclick="unlockAdmin()">Unlock</button>
+      </div>
+    </div>
+
+    <!-- UNLOCKED ADMIN APP -->
+    <div id="consoleView" style="display:none;">
+      <div class="nav-tabs">
+        <button type="button" class="nav-tab active" id="tabTeamsBtn" onclick="setAdminTab('teams')">
+          ⚽ Auto &amp; Manual Teams + Roster
+        </button>
+        <button type="button" class="nav-tab" id="tabSettingsBtn" onclick="setAdminTab('settings')">
+          ⚙️ Match Settings (Schedule Rules)
+        </button>
+      </div>
+
+      <!-- TAB 1: AUTO TEAMS + INTERACTIVE MANUAL TEAMS + LIVE ROSTER -->
+      <div id="teamsTab">
+        <div id="sessionBar"></div>
+        <div id="autoTeamsCard"></div>
+        <div id="manualTeamsCard"></div>
+        <div id="rosterCard"></div>
+      </div>
+
+      <!-- TAB 2: MATCH SETTINGS (SCHEDULE_RULES WITHOUT TOUCHING SHEETS) -->
+      <div id="settingsTab" style="display:none;">
+        <div id="rulesList"></div>
+        <div id="addRuleCard"></div>
+        <div id="pinCard"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    var BOOT = <?!= adminBootJson ?>;
+    var PIN_STORAGE_KEY = 'mgsa_admin_pin';
+    var state = {
+      pin: '',
+      unlocked: false,
+      tab: 'teams',
+      sessionCode: (BOOT && BOOT.initialSession) || '',
+      adminData: null,
+      assignments: {},
+      teamCountDraft: 2,
+      rawTextDraft: '',
+      showRawText: false,
+      busy: false
+    };
+
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+
+    function flash(msg, kind) {
+      var el = document.getElementById('flash');
+      if (!msg) { el.innerHTML = ''; return; }
+      el.innerHTML = '<div class="note n-' + (kind || 'blue') + '">' + esc(msg) + '</div>';
+    }
+
+    function teamLabels(count) {
+      return count === 4 ? ['Team A', 'Team B', 'Team C', 'Team D'] : ['Team A', 'Team B'];
+    }
+
+    function initEnvBadge(envName) {
+      var b = document.getElementById('envBadge');
+      var e = envName || (BOOT && BOOT.env) || 'prod';
+      if (b && e !== 'prod') {
+        b.textContent = e;
+        b.className = 'env-badge env-' + e;
+        b.style.display = 'inline-flex';
+      } else if (b) {
+        b.style.display = 'none';
+      }
+    }
+
+    function rpc(fn, args, onOk) {
+      state.busy = true;
+      var runner = google.script.run
+        .withSuccessHandler(function (res) {
+          state.busy = false;
+          if (!res || !res.ok) {
+            if (res && res.code === 'UNAUTHORIZED') {
+              lockAdmin((res && res.error) || 'Invalid admin passcode.');
+              return;
+            }
+            flash((res && res.error) || 'Operation failed.', 'red');
+            return;
+          }
+          onOk(res);
+        })
+        .withFailureHandler(function (err) {
+          state.busy = false;
+          flash((err && err.message) || 'Server request failed.', 'red');
+        });
+      runner[fn].apply(runner, args);
+    }
+
+    function unlockAdmin() {
+      var p = (document.getElementById('pinInput').value || '').trim();
+      if (!p) { flash('Please enter the admin passcode.', 'amber'); return; }
+      state.pin = p;
+      flash('Verifying passcode...', 'blue');
+      rpc('getAdminData', [state.pin, state.sessionCode], function (res) {
+        try { sessionStorage.setItem(PIN_STORAGE_KEY, state.pin); } catch (e) {}
+        state.unlocked = true;
+        flash('', '');
+        applyAdminData(res);
+      });
+    }
+
+    function lockAdmin(optMsg) {
+      state.pin = '';
+      state.unlocked = false;
+      state.adminData = null;
+      try { sessionStorage.removeItem(PIN_STORAGE_KEY); } catch (e) {}
+      document.getElementById('loginView').style.display = '';
+      document.getElementById('consoleView').style.display = 'none';
+      document.getElementById('topActions').style.display = 'none';
+      flash(optMsg || '', optMsg ? 'red' : '');
+    }
+
+    function reloadAdmin() {
+      if (!state.unlocked) return;
+      rpc('getAdminData', [state.pin, state.sessionCode], function (res) {
+        flash('Refreshed.', 'green');
+        applyAdminData(res);
+      });
+    }
+
+    function switchAdminSession(code) {
+      state.sessionCode = code;
+      rpc('getAdminData', [state.pin, code], function (res) {
+        flash('', '');
+        applyAdminData(res);
+      });
+    }
+
+    function setAdminTab(tab) {
+      state.tab = tab;
+      document.getElementById('tabTeamsBtn').className = 'nav-tab' + (tab === 'teams' ? ' active' : '');
+      document.getElementById('tabSettingsBtn').className = 'nav-tab' + (tab === 'settings' ? ' active' : '');
+      document.getElementById('teamsTab').style.display = tab === 'teams' ? '' : 'none';
+      document.getElementById('settingsTab').style.display = tab === 'settings' ? '' : 'none';
+    }
+
+    function parseAssignmentsFromManualText(rawText, activePlayers, expectedTeamCount) {
+      var map = {};
+      if (!rawText || !String(rawText).trim()) return map;
+      var currentTeam = '';
+      var byEmail = {};
+      var byName = {};
+      activePlayers.forEach(function (p) {
+        byEmail[p.email.toLowerCase()] = p.email;
+        byName[p.name.toLowerCase()] = p.email;
+      });
+      String(rawText).split(/\r?\n/).forEach(function (line) {
+        var s = line.trim();
+        if (!s) return;
+        var head = s.match(/^(Team\s+[A-D])\s*:?$/i);
+        if (head) {
+          currentTeam = 'Team ' + head[1].slice(-1).toUpperCase();
+          return;
+        }
+        if (!currentTeam) return;
+        var cleaned = s.replace(/^\d+[\.\)]\s*/, '');
+        var parts = cleaned.split('|');
+        var em = parts.length > 1 ? parts[parts.length - 1].trim().toLowerCase() : '';
+        if (em && byEmail[em]) {
+          map[byEmail[em]] = currentTeam;
+        } else if (byName[cleaned.trim().toLowerCase()]) {
+          map[byName[cleaned.trim().toLowerCase()]] = currentTeam;
+        }
+      });
+      return map;
+    }
+
+    function buildManualTextFromAssignments() {
+      var ad = state.adminData;
+      if (!ad || !ad.activePlayers) return '';
+      var labels = teamLabels(state.teamCountDraft);
+      var blocks = [];
+      labels.forEach(function (label) {
+        var lines = [label + ':'];
+        ad.activePlayers.forEach(function (p) {
+          if (state.assignments[p.email] === label) {
+            lines.push(p.name + ' | ' + p.email);
+          }
+        });
+        blocks.push(lines.join('\n'));
+      });
+      return blocks.join('\n\n');
+    }
+
+    function applyAdminData(res) {
+      state.adminData = res;
+      initEnvBadge(res.env);
+      document.getElementById('loginView').style.display = 'none';
+      document.getElementById('consoleView').style.display = '';
+      document.getElementById('topActions').style.display = 'flex';
+
+      if (res.hasActiveSession && res.pageData) {
+        state.sessionCode = res.pageData.sessionMeta.sessionCode;
+        state.teamCountDraft = res.pageData.rosterStats.teamCount || 2;
+        state.rawTextDraft = res.rawManualTeams || '';
+        state.assignments = parseAssignmentsFromManualText(state.rawTextDraft, res.activePlayers, state.teamCountDraft);
+      }
+      renderAll();
+    }
+
+    function startFromAutoTeams() {
+      var ad = state.adminData;
+      if (!ad || !ad.pageData) return;
+      var auto = ad.pageData.autoTeams;
+      state.assignments = {};
+      if (auto && auto.status === 'GROUPED' && auto.teams) {
+        state.teamCountDraft = auto.teams.length === 4 ? 4 : 2;
+        var used = {};
+        auto.teams.forEach(function (t) {
+          t.players.forEach(function (pName) {
+            var match = ad.activePlayers.filter(function (ap) {
+              return ap.name === pName && !used[ap.email];
+            })[0];
+            if (match) {
+              used[match.email] = true;
+              state.assignments[match.email] = t.name;
+            }
+          });
+        });
+      } else {
+        var labels = teamLabels(state.teamCountDraft);
+        var sorted = ad.activePlayers.slice().sort(function (a, b) { return b.skill - a.skill; });
+        sorted.forEach(function (p, idx) {
+          var cycle = state.teamCountDraft === 4 ? [0, 1, 2, 3, 3, 2, 1, 0] : [0, 1, 1, 0];
+          state.assignments[p.email] = labels[cycle[idx % cycle.length]];
+        });
+      }
+      state.rawTextDraft = buildManualTextFromAssignments();
+      flash('Loaded Auto Teams into the interactive Manual Editor — tweak players and click Save Manual Teams.', 'blue');
+      renderManualCard();
+    }
+
+    function assignPlayerTeam(email, teamName) {
+      state.assignments[email] = teamName;
+      state.rawTextDraft = buildManualTextFromAssignments();
+      renderManualCard();
+    }
+
+    function onRawManualInput(val) {
+      state.rawTextDraft = val;
+      if (state.adminData && state.adminData.activePlayers) {
+        state.assignments = parseAssignmentsFromManualText(val, state.adminData.activePlayers, state.teamCountDraft);
+      }
+    }
+
+    function toggleRawEditor() {
+      state.showRawText = !state.showRawText;
+      renderManualCard();
+    }
+
+    function saveManualTeams() {
+      var text = state.showRawText ? state.rawTextDraft : buildManualTextFromAssignments();
+      rpc('adminSaveManualTeams', [state.pin, state.sessionCode, text], function (res) {
+        flash('Manual Teams saved to Team_Board.', 'green');
+        applyAdminData(res);
+      });
+    }
+
+    function clearManualTeams() {
+      rpc('adminSaveManualTeams', [state.pin, state.sessionCode, ''], function (res) {
+        flash('Manual Teams override cleared (reverted to Auto Teams).', 'amber');
+        applyAdminData(res);
+      });
+    }
+
+    function triggerRebuild() {
+      rpc('adminRebuildTeams', [state.pin, state.sessionCode], function (res) {
+        flash('Auto Teams & waitlist reconciled.', 'green');
+        applyAdminData(res);
+      });
+    }
+
+    function copyWhatsappTeams(kind) {
+      var ad = state.adminData;
+      if (!ad || !ad.pageData) return;
+      var m = ad.pageData.sessionMeta;
+      var teams = kind === 'manual' && ad.pageData.manualTeams.status === 'VALID'
+        ? ad.pageData.manualTeams.teams
+        : (ad.pageData.autoTeams.teams || []);
+      if (!teams.length) {
+        flash('No valid grouped teams available to copy yet.', 'amber');
+        return;
+      }
+      var lines = ['⚽ *' + m.sessionTitle + '* (' + m.eventDisplay + ')', '📍 ' + m.location, ''];
+      teams.forEach(function (t) {
+        lines.push('*' + t.name + ' (' + t.count + ')*');
+        t.players.forEach(function (n, idx) { lines.push((idx + 1) + '. ' + n); });
+        lines.push('');
+      });
+      navigator.clipboard.writeText(lines.join('\n')).then(function () {
+        flash('Copied clean WhatsApp team lineup to clipboard!', 'green');
+      });
+    }
+
+    function renderAll() {
+      renderSessionBar();
+      renderAutoCard();
+      renderManualCard();
+      renderRosterCard();
+      renderSettingsTab();
+    }
+
+    function renderSessionBar() {
+      var ad = state.adminData;
+      var el = document.getElementById('sessionBar');
+      if (!ad || !ad.hasActiveSession || !ad.pageData) {
+        el.innerHTML = '<div class="card"><div class="note n-amber">No active or valid session found. Configure sessions in the <b>Match Settings</b> tab.</div></div>';
+        return;
+      }
+      var m = ad.pageData.sessionMeta;
+      var r = ad.pageData.rosterStats;
+      var buttons = ad.scheduleRules
+        .filter(function (sr) { return sr.enabled && sr.computedState !== 'ERROR'; })
+        .map(function (sr) {
+          var activeCls = sr.sessionCode === m.sessionCode ? ' active' : '';
+          return '<button type="button" class="pill session-pill' + activeCls + '" onclick="switchAdminSession(\'' + esc(sr.sessionCode) + '\')">' +
+            esc(sr.sessionTitle) + ' · ' + esc(sr.computedState) + '</button>';
+        }).join('');
+
+      el.innerHTML =
+        '<div class="card">' +
+          '<div class="pills">' + buttons + '</div>' +
+          '<div class="card-head" style="margin-bottom:6px;">' +
+            '<h2 class="card-title">' + esc(m.sessionTitle) + ' <span style="font-weight:500;color:var(--muted);font-size:0.85rem;">(' + esc(m.cycleKey) + ')</span></h2>' +
+            '<span class="pill">' + esc(m.state) + '</span>' +
+          '</div>' +
+          '<div style="font-size:0.85rem;color:var(--text-soft);margin-bottom:10px;">' +
+            '📅 ' + esc(m.eventDisplay) + ' &nbsp;·&nbsp; 📍 ' + esc(m.location) +
+          '</div>' +
+          '<div class="pills" style="margin-bottom:0;">' +
+            '<span class="pill">✅ ACTIVE: ' + r.activeCount + ' / ' + r.capacity + '</span>' +
+            '<span class="pill">⏳ WAITLIST: ' + r.waitlistCount + '</span>' +
+            '<span class="pill">👥 Teams: ' + r.teamCount + ' × ' + r.playersPerTeam + ' (Min ' + r.minTeamPlayers + ')</span>' +
+          '</div>' +
+        '</div>';
+    }
+
+    function renderAutoCard() {
+      var ad = state.adminData;
+      var el = document.getElementById('autoTeamsCard');
+      if (!ad || !ad.hasActiveSession || !ad.pageData) { el.innerHTML = ''; return; }
+      var a = ad.pageData.autoTeams;
+
+      var body = '';
+      if (a.status === 'GROUPED') {
+        body = '<div class="grid-2">' + a.teams.map(function (t) {
+          return '<div class="team-box">' +
+            '<div class="team-box-head"><span>' + esc(t.name) + ' (' + t.count + ')</span><span class="skill-pill">Skill Total: ' + t.skillTotal + '</span></div>' +
+            '<ol style="margin:0;padding-left:18px;font-size:0.85rem;">' +
+              t.players.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') +
+            '</ol>' +
+          '</div>';
+        }).join('') + '</div>';
+      } else {
+        body = '<div class="note n-amber" style="margin-bottom:0;">' + esc(a.message || ('Status: ' + a.status)) + '</div>';
+      }
+
+      el.innerHTML =
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<h3 class="card-title">1. ⚡ Auto-Generated Teams (Snake Draft)</h3>' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+              '<button type="button" class="btn btn-sm" onclick="triggerRebuild()">↻ Rebuild Auto Teams</button>' +
+              '<button type="button" class="btn btn-sm" onclick="copyWhatsappTeams(\'auto\')">📋 Copy for WhatsApp</button>' +
+              '<button type="button" class="btn btn-sm btn-blue" onclick="startFromAutoTeams()">⚡ Start Manual Editor from Auto Teams</button>' +
+            '</div>' +
+          '</div>' +
+          body +
+        '</div>';
+    }
+
+    function renderManualCard() {
+      var ad = state.adminData;
+      var el = document.getElementById('manualTeamsCard');
+      if (!ad || !ad.hasActiveSession || !ad.pageData) { el.innerHTML = ''; return; }
+      var mt = ad.pageData.manualTeams;
+      var active = ad.activePlayers || [];
+      var labels = teamLabels(state.teamCountDraft);
+
+      var savedBanner = '';
+      if (mt.status === 'VALID') {
+        savedBanner = '<div class="note n-green"><b>Saved Manual Override is VALID</b> — currently active on Team_Board.</div>';
+      } else if (mt.status === 'NEEDS_REVIEW') {
+        savedBanner = '<div class="note n-red"><b>Saved Manual roster needs review</b> — roster changed since last manual save. Re-assign unassigned players below and click Save.</div>';
+      } else {
+        savedBanner = '<div class="note n-blue">No Manual Override saved yet. Click <b>"Start Manual Editor from Auto Teams"</b> above to customize teams.</div>';
+      }
+
+      // Live draft summary boxes
+      var assignedCount = 0;
+      var draftBoxes = labels.map(function (label) {
+        var members = active.filter(function (p) { return state.assignments[p.email] === label; });
+        assignedCount += members.length;
+        var sum = members.reduce(function (s, p) { return s + (Number(p.skill) || 0); }, 0);
+        return '<div class="team-box">' +
+          '<div class="team-box-head"><span>' + esc(label) + ' (' + members.length + ')</span><span class="skill-pill">Draft Skill: ' + sum + '</span></div>' +
+          (members.length
+            ? '<ol style="margin:0;padding-left:18px;font-size:0.84rem;">' + members.map(function (m) {
+                return '<li>' + esc(m.name) + ' <span style="color:var(--muted);">(★' + m.skill + ')</span></li>';
+              }).join('') + '</ol>'
+            : '<div style="font-size:0.8rem;color:var(--muted);">No players assigned yet</div>') +
+        '</div>';
+      }).join('');
+
+      var unassigned = active.length - assignedCount;
+      var playerRows = active.length
+        ? active.map(function (p) {
+            var cur = state.assignments[p.email] || '';
+            var btns = labels.map(function (lb) {
+              var shortLb = lb.replace('Team ', '');
+              var cls = cur === lb ? 'team-btn selected' : 'team-btn';
+              return '<button type="button" class="' + cls + '" onclick="assignPlayerTeam(\'' + esc(p.email) + '\', \'' + esc(lb) + '\')">' + esc(shortLb) + '</button>';
+            }).join(' ');
+            return '<div class="assign-row">' +
+              '<div><b>' + esc(p.name) + '</b> <span style="color:var(--muted);font-size:0.78rem;">★' + p.skill + ' · ' + esc(p.position || 'ANY') + '</span></div>' +
+              '<div style="display:flex;gap:4px;">' + btns + '</div>' +
+            '</div>';
+          }).join('')
+        : '<div style="font-size:0.85rem;color:var(--muted);">No ACTIVE players signed up yet.</div>';
+
+      var waitlist = ad.waitlistPlayers || [];
+      var waitlistSection =
+        '<div style="margin-top:16px;padding:12px 14px;border:1px dashed #f59e0b;border-radius:12px;background:#fffbeb;">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">' +
+            '<b style="font-size:0.88rem;color:var(--amber);">⏳ Waiting List — Last-Minute Replacement Order (' + waitlist.length + ')</b>' +
+          '</div>' +
+          '<div style="font-size:0.79rem;color:var(--text-soft);margin-bottom:8px;">' +
+            '<b>Intent:</b> If an ACTIVE player drops out at the last minute without cancelling in the web app, use this strict FIFO queue (<code>W1</code>, <code>W2</code>, ...) to see who is next in line to sub in.' +
+          '</div>' +
+          (waitlist.length
+            ? '<div style="border:1px solid #fde68a;border-radius:10px;background:#fff;">' +
+                waitlist.map(function (w) {
+                  return '<div class="assign-row">' +
+                    '<div><span class="pill" style="background:#fef3c7;color:#b45309;margin-right:6px;">W' + w.order + '</span><b>' + esc(w.name) + '</b> <span style="color:var(--muted);font-size:0.78rem;">★' + w.skill + ' · ' + esc(w.position || 'ANY') + '</span></div>' +
+                    '<div style="font-size:0.78rem;color:var(--muted);">' + esc(w.email) + '</div>' +
+                  '</div>';
+                }).join('') +
+              '</div>'
+            : '<div style="font-size:0.8rem;color:var(--muted);">No players currently on the waiting list.</div>') +
+        '</div>';
+
+      var rawSection = state.showRawText
+        ? '<div style="margin-top:12px;">' +
+            '<label style="font-size:0.76rem;font-weight:700;color:var(--text-soft);display:block;margin-bottom:4px;">Raw Manual_Teams Text (Name | email under Team A: / Team B:)</label>' +
+            '<textarea oninput="onRawManualInput(this.value)">' + esc(state.rawTextDraft) + '</textarea>' +
+          '</div>'
+        : '';
+
+      el.innerHTML =
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<h3 class="card-title">2. ✍️ Manual Team Adjustment</h3>' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+              '<button type="button" class="btn btn-sm" onclick="toggleRawEditor()">' + (state.showRawText ? 'Hide Raw Text' : 'Edit Raw Text') + '</button>' +
+              '<button type="button" class="btn btn-sm" onclick="copyWhatsappTeams(\'manual\')">📋 Copy Manual Teams</button>' +
+              '<button type="button" class="btn btn-sm btn-danger" onclick="clearManualTeams()">🗑 Clear Override</button>' +
+              '<button type="button" class="btn btn-sm btn-primary" onclick="saveManualTeams()">💾 Save Manual Teams</button>' +
+            '</div>' +
+          '</div>' +
+          savedBanner +
+          (unassigned > 0 && active.length > 0
+            ? '<div style="font-size:0.8rem;color:var(--amber);font-weight:700;margin-bottom:8px;">⚠️ ' + unassigned + ' ACTIVE player(s) not yet assigned to a team in the draft below.</div>'
+            : '') +
+          '<div class="grid-2" style="margin-bottom:14px;">' + draftBoxes + '</div>' +
+          '<div style="border:1px solid var(--border);border-radius:12px;background:#fff;">' + playerRows + '</div>' +
+          waitlistSection +
+          rawSection +
+        '</div>';
+    }
+
+    function renderRosterCard() {
+      var ad = state.adminData;
+      var el = document.getElementById('rosterCard');
+      if (!ad || !ad.hasActiveSession) { el.innerHTML = ''; return; }
+      var active = ad.activePlayers || [];
+      var wait = ad.waitlistPlayers || [];
+
+      var activeRows = active.map(function (p) {
+        return '<tr><td>' + p.order + '</td><td><b>' + esc(p.name) + '</b></td><td>' + esc(p.email) + '</td><td>★' + p.skill + '</td><td>' + esc(p.position) + '</td></tr>';
+      }).join('');
+
+      var waitRows = wait.map(function (p) {
+        return '<tr><td>W' + p.order + '</td><td><b>' + esc(p.name) + '</b></td><td>' + esc(p.email) + '</td><td>★' + p.skill + '</td><td>' + esc(p.position) + '</td></tr>';
+      }).join('');
+
+      el.innerHTML =
+        '<div class="card">' +
+          '<h3 class="card-title" style="margin-bottom:12px;">3. 📋 Live Player Roster (' + active.length + ' Playing · ' + wait.length + ' Waitlist)</h3>' +
+          (active.length
+            ? '<table><thead><tr><th>#</th><th>Name</th><th>Email</th><th>Skill</th><th>Position</th></tr></thead><tbody>' + activeRows + '</tbody></table>'
+            : '<div style="font-size:0.85rem;color:var(--muted);">No ACTIVE players yet.</div>') +
+          (wait.length
+            ? '<h4 style="margin:16px 0 8px;font-size:0.88rem;color:var(--amber);">Waiting List (FIFO)</h4>' +
+              '<table><thead><tr><th>Queue</th><th>Name</th><th>Email</th><th>Skill</th><th>Position</th></tr></thead><tbody>' + waitRows + '</tbody></table>'
+            : '') +
+        '</div>';
+    }
+
+    function ruleFormHtml(r, prefix, isNew) {
+      return '<div class="form-grid">' +
+        '<div class="field"><label>Session Code</label><input id="' + prefix + '_code" class="input" ' + (isNew ? 'placeholder="e.g. THU_ADHOC"' : 'readonly style="background:#f1f5f9;"') + ' value="' + esc(r.sessionCode) + '" /></div>' +
+        '<div class="field"><label>Session Title</label><input id="' + prefix + '_title" class="input" value="' + esc(r.sessionTitle) + '" placeholder="Thursday Evening Special" /></div>' +
+        '<div class="field"><label>Location</label><input id="' + prefix + '_loc" class="input" value="' + esc(r.location) + '" placeholder="Mattamy Sports Park" /></div>' +
+        '<div class="field"><label>Enabled</label><select id="' + prefix + '_en" class="input"><option value="true"' + (r.enabled ? ' selected' : '') + '>Enabled (Visible)</option><option value="false"' + (!r.enabled ? ' selected' : '') + '>Disabled (Hidden)</option></select></div>' +
+        '<div class="field"><label>Open Rule</label><input id="' + prefix + '_open" class="input" value="' + esc(r.openRule) + '" placeholder="Wed 19:30 or 2026-12-07 09:00" /></div>' +
+        '<div class="field"><label>Close Rule</label><input id="' + prefix + '_close" class="input" value="' + esc(r.closeRule) + '" placeholder="Sat 06:30 or 2026-12-10 17:00" /></div>' +
+        '<div class="field"><label>Event Kickoff Rule</label><input id="' + prefix + '_event" class="input" value="' + esc(r.eventRule) + '" placeholder="Sat 07:30 or 2026-12-10 18:00" /></div>' +
+        '<div class="field"><label>Clear Rule</label><input id="' + prefix + '_clear" class="input" value="' + esc(r.clearRule) + '" placeholder="Sat 09:30 or 2026-12-07 09:00" /></div>' +
+        '<div class="field"><label>Min Team Players</label><input id="' + prefix + '_min" type="number" class="input" value="' + esc(r.minTeamPlayers) + '" /></div>' +
+        '<div class="field"><label>Players Per Team</label><input id="' + prefix + '_ppt" type="number" class="input" value="' + esc(r.playersPerTeam) + '" /></div>' +
+        '<div class="field"><label>4-Team Threshold</label><input id="' + prefix + '_thresh" type="number" class="input" value="' + esc(r.teamCountThreshold) + '" /></div>' +
+        '<div class="field"><label>Gen Delay (Minutes)</label><input id="' + prefix + '_delay" type="number" class="input" value="' + esc(r.teamGenerationDelayMinutes) + '" /></div>' +
+      '</div>';
+    }
+
+    function saveRuleByPrefix(prefix) {
+      var payload = {
+        sessionCode: document.getElementById(prefix + '_code').value,
+        sessionTitle: document.getElementById(prefix + '_title').value,
+        enabled: document.getElementById(prefix + '_en').value === 'true',
+        location: document.getElementById(prefix + '_loc').value,
+        openRule: document.getElementById(prefix + '_open').value,
+        closeRule: document.getElementById(prefix + '_close').value,
+        eventRule: document.getElementById(prefix + '_event').value,
+        clearRule: document.getElementById(prefix + '_clear').value,
+        minTeamPlayers: Number(document.getElementById(prefix + '_min').value),
+        playersPerTeam: Number(document.getElementById(prefix + '_ppt').value),
+        teamCountThreshold: Number(document.getElementById(prefix + '_thresh').value),
+        defaultTeamCount: 2,
+        teamGenerationDelayMinutes: Number(document.getElementById(prefix + '_delay').value)
+      };
+      rpc('adminSaveScheduleRule', [state.pin, payload], function (res) {
+        flash('Saved match settings for ' + payload.sessionCode + '!', 'green');
+        applyAdminData(res);
+      });
+    }
+
+    function updateAdminPin() {
+      var cur = document.getElementById('curPin').value;
+      var nxt = document.getElementById('newPin').value;
+      rpc('adminChangePin', [cur, nxt], function () {
+        state.pin = nxt.trim();
+        try { sessionStorage.setItem(PIN_STORAGE_KEY, state.pin); } catch (e) {}
+        document.getElementById('curPin').value = '';
+        document.getElementById('newPin').value = '';
+        flash('Admin passcode updated!', 'green');
+      });
+    }
+
+    function renderSettingsTab() {
+      var ad = state.adminData;
+      if (!ad) return;
+      var listHtml = (ad.scheduleRules || []).map(function (r, idx) {
+        var pfx = 'rule_' + idx;
+        return '<div class="card">' +
+          '<div class="card-head">' +
+            '<div><h3 class="card-title">' + esc(r.sessionTitle) + ' <span style="color:var(--muted);font-weight:500;">(' + esc(r.sessionCode) + ')</span></h3>' +
+            '<div style="font-size:0.78rem;color:var(--muted);">State: <b>' + esc(r.computedState) + '</b> · Next Kickoff: ' + esc(r.computedEventDisplay) + '</div></div>' +
+            '<button type="button" class="btn btn-primary btn-sm" onclick="saveRuleByPrefix(\'' + pfx + '\')">💾 Save Changes</button>' +
+          '</div>' +
+          ruleFormHtml(r, pfx, false) +
+        '</div>';
+      }).join('');
+      document.getElementById('rulesList').innerHTML = listHtml;
+
+      var blank = {
+        sessionCode: '', sessionTitle: '', enabled: true, location: 'TBD',
+        openRule: '2026-12-08 09:00', closeRule: '2026-12-10 17:00',
+        eventRule: '2026-12-10 18:00', clearRule: '2026-12-08 09:00',
+        minTeamPlayers: 10, playersPerTeam: 12, teamCountThreshold: 40, teamGenerationDelayMinutes: 120
+      };
+      document.getElementById('addRuleCard').innerHTML =
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<div><h3 class="card-title">+ Add New Weekly or Ad-Hoc Session</h3>' +
+            '<div style="font-size:0.78rem;color:var(--muted);">Use <code>Wed 17:30</code> for weekly sessions or <code>YYYY-MM-DD HH:MM</code> for one-time ad-hoc matches.</div></div>' +
+            '<button type="button" class="btn btn-blue btn-sm" onclick="saveRuleByPrefix(\'newrule\')">+ Create Session</button>' +
+          '</div>' +
+          ruleFormHtml(blank, 'newrule', true) +
+        '</div>';
+
+      document.getElementById('pinCard').innerHTML =
+        '<div class="card">' +
+          '<h3 class="card-title" style="margin-bottom:10px;">🔑 Admin Passcode</h3>' +
+          '<div class="form-grid" style="align-items:end;">' +
+            '<div class="field"><label>Current Passcode</label><input id="curPin" type="password" class="input" /></div>' +
+            '<div class="field"><label>New Passcode (min 4 chars)</label><input id="newPin" type="password" class="input" /></div>' +
+            '<div><button type="button" class="btn btn-sm" onclick="updateAdminPin()">Update Passcode</button></div>' +
+          '</div>' +
+        '</div>';
+    }
+
+    initEnvBadge();
+    try {
+      var savedPin = sessionStorage.getItem(PIN_STORAGE_KEY);
+      if (savedPin) {
+        document.getElementById('pinInput').value = savedPin;
+        unlockAdmin();
+      }
+    } catch (e) {}
+  </script>
+</body>
+</html>

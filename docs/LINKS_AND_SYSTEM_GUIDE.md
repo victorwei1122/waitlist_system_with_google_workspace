@@ -10,8 +10,12 @@ Everything runs through **one single mobile Web App** (no Google Site needed) ba
 
 | Resource | Live Link (`PROD`) | Behavior |
 | :--- | :--- | :--- |
-| **Main Registration & Teams Web App** | https://script.google.com/macros/s/AKfycbxgZiynpyEY22A-tLphwht3vvy1Bc7qwwNczoSNTFtR6XNK-gJL5wHVr9L_z0oYCmw/exec | Single mobile-first URL. Automatically shows the next upcoming match (with a compact switcher for other enabled weekly or ad-hoc sessions). Open community registration: anyone can register/cancel self, child, or friend by Email. |
+| **Player Sign-Up & Roster Web App** | https://script.google.com/macros/s/AKfycbxgZiynpyEY22A-tLphwht3vvy1Bc7qwwNczoSNTFtR6XNK-gJL5wHVr9L_z0oYCmw/exec | Player-only mobile URL (Sign Up / Cancel + Live Roster at bottom; zero admin clutter). |
 | **One-Time Player Profile & Skill Survey** | https://docs.google.com/forms/d/e/1FAIpQLScAD3nlMl58SUWT0-6UtJkWbkRrPbtfseP0pNwXbZ_IpkPBkA/viewform | Required once per player (5 fields: `Email Address`, `Preferred Name / WhatsApp Name`, `Age Group`, `Skill Level (1-5)`, `Preferred Position(s)`). No Google sign-in required. |
+
+> **Co-Admin Console (`?page=admin` — Passcode Protected, Do Not Share Publicly):**
+> https://script.google.com/macros/s/AKfycbxgZiynpyEY22A-tLphwht3vvy1Bc7qwwNczoSNTFtR6XNK-gJL5wHVr9L_z0oYCmw/exec?page=admin
+> *(Includes Tab 1: Auto Teams + Interactive Manual Team Adjustment + Live Roster, and Tab 2: Match Settings / `Schedule_Rules` editor + Admin Passcode updater. Initial passcode: `mgsa2026` — change anytime in Tab 2.)*
 
 ---
 
@@ -21,7 +25,8 @@ Everything runs through **one single mobile Web App** (no Google Site needed) ba
 
 | Resource | Link |
 | :--- | :--- |
-| **Web App (`/exec`)** | https://script.google.com/macros/s/AKfycbxgZiynpyEY22A-tLphwht3vvy1Bc7qwwNczoSNTFtR6XNK-gJL5wHVr9L_z0oYCmw/exec |
+| **Player Web App (`/exec`)** | https://script.google.com/macros/s/AKfycbxgZiynpyEY22A-tLphwht3vvy1Bc7qwwNczoSNTFtR6XNK-gJL5wHVr9L_z0oYCmw/exec |
+| **Admin Console (`/exec?page=admin`)** | https://script.google.com/macros/s/AKfycbxgZiynpyEY22A-tLphwht3vvy1Bc7qwwNczoSNTFtR6XNK-gJL5wHVr9L_z0oYCmw/exec?page=admin |
 | **Profile Survey Form** | https://docs.google.com/forms/d/e/1FAIpQLScAD3nlMl58SUWT0-6UtJkWbkRrPbtfseP0pNwXbZ_IpkPBkA/viewform |
 | **Drive Root (`MGSA_Pickup_Events`)** | https://drive.google.com/drive/folders/1eyawX5T-Mwars7sUM2n_UU46RdsIjh2A |
 | **Application Sheet (`MGSA Pickup Master`)** | https://docs.google.com/spreadsheets/d/1sNBise4J98JUH1OcvALYvk5XxravFw7v6yjWEyiFVrA/edit |
@@ -32,7 +37,8 @@ Everything runs through **one single mobile Web App** (no Google Site needed) ba
 
 | Resource | Link |
 | :--- | :--- |
-| **Web App (`/exec`)** | https://script.google.com/macros/s/AKfycbwLQqB1ypTvRyGK0Cwwrx-WHEFEXdom6KYSie3tZLamPpsvA87Tsbi9FYV2Qe-m6mqAEg/exec |
+| **Player Web App (`/exec`)** | https://script.google.com/macros/s/AKfycbwLQqB1ypTvRyGK0Cwwrx-WHEFEXdom6KYSie3tZLamPpsvA87Tsbi9FYV2Qe-m6mqAEg/exec |
+| **Admin Console (`/exec?page=admin`)** | https://script.google.com/macros/s/AKfycbwLQqB1ypTvRyGK0Cwwrx-WHEFEXdom6KYSie3tZLamPpsvA87Tsbi9FYV2Qe-m6mqAEg/exec?page=admin |
 | **Profile Survey Form (`[UAT]`)** | https://docs.google.com/forms/d/1cjkHizNiE9CncKiY4DlPHCjqfo0kwS7AMHklbsoW1uo/viewform |
 | **Drive Root (`MGSA_Pickup_Events_UAT`)** | https://drive.google.com/drive/folders/1L7CjO3WgAbuSVJH_b96L2Lm585YZQfKX |
 | **Application Sheet (`MGSA Pickup Master [UAT]`)** | https://docs.google.com/spreadsheets/d/1oBrJG1NjIPG6WpIlfzh3QmykzEjn0BG5MCxoUwQPMfQ/edit |
@@ -43,7 +49,8 @@ Everything runs through **one single mobile Web App** (no Google Site needed) ba
 
 | Resource | Link |
 | :--- | :--- |
-| **Web App (`/exec`)** | https://script.google.com/macros/s/AKfycbwazqUn5LHYmfRwhQRTUIg7dZn86qH7jw1WpqDSpCon3U6pbnvCQBfsBvpVVtQaQ4aL/exec |
+| **Player Web App (`/exec`)** | https://script.google.com/macros/s/AKfycbwazqUn5LHYmfRwhQRTUIg7dZn86qH7jw1WpqDSpCon3U6pbnvCQBfsBvpVVtQaQ4aL/exec |
+| **Admin Console (`/exec?page=admin`)** | https://script.google.com/macros/s/AKfycbwazqUn5LHYmfRwhQRTUIg7dZn86qH7jw1WpqDSpCon3U6pbnvCQBfsBvpVVtQaQ4aL/exec?page=admin |
 | **Profile Survey Form (`[QA]`)** | https://docs.google.com/forms/d/13rncgC5S2sEsp-uoFfwuhPHokGHw2ghibcDlZgF7_bc/viewform |
 | **Drive Root (`MGSA_Pickup_Events_QA`)** | https://drive.google.com/drive/folders/10FfLsJQabzPqkI4ujmtE-eFsaCcmFfCR |
 | **Application Sheet (`MGSA Pickup Master [QA]`)** | https://docs.google.com/spreadsheets/d/1jq_08WE3XJN0Lq9wmdxLdD7bVq_FqOjiDvhTpvCxK88/edit |
@@ -54,7 +61,8 @@ Everything runs through **one single mobile Web App** (no Google Site needed) ba
 
 | Resource | Link |
 | :--- | :--- |
-| **Web App (`/exec`)** | https://script.google.com/macros/s/AKfycbzEZpAzyf1rBiYDQmSLQYmWDHdad34I4JaCIzqgRMD18fTqWqa8B20u395aehmwNpPf/exec |
+| **Player Web App (`/exec`)** | https://script.google.com/macros/s/AKfycbzEZpAzyf1rBiYDQmSLQYmWDHdad34I4JaCIzqgRMD18fTqWqa8B20u395aehmwNpPf/exec |
+| **Admin Console (`/exec?page=admin`)** | https://script.google.com/macros/s/AKfycbzEZpAzyf1rBiYDQmSLQYmWDHdad34I4JaCIzqgRMD18fTqWqa8B20u395aehmwNpPf/exec?page=admin |
 | **Profile Survey Form (`[DEV]`)** | https://docs.google.com/forms/d/1d6mcnfxSOvlP5ANcn22RxJL0-2RbHATwCU35dgxixAc/viewform |
 | **Drive Root (`MGSA_Pickup_Events_DEV`)** | https://drive.google.com/drive/folders/18bcF1TKxB9Y80eJPFTG9smiOMay5-R9a |
 | **Application Sheet (`MGSA Pickup Master [DEV]`)** | https://docs.google.com/spreadsheets/d/10hEqcYPq45Ng9V5O7hCm1jfWQSmGB8duVhO-9Zam6xk/edit |

@@ -26,6 +26,12 @@ if grep -q "REPLACE_WITH_" "$CLASP_FILE"; then
 fi
 
 cp "$CLASP_FILE" .clasp.json
+cleanup() {
+  rm -f .clasp.json src/app/EnvConfig.gs
+}
+trap cleanup EXIT
+
+node scripts/generate-env-config.js "$ENV_NAME"
 
 if command -v clasp >/dev/null 2>&1; then
   CLASP_CMD="clasp"
