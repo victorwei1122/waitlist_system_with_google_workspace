@@ -653,7 +653,10 @@
         <span>MGSA Pickup Soccer</span>
         <span id="envBadge" class="env-badge" style="display:none;"></span>
       </div>
-      <button type="button" class="refresh-btn" onclick="reload()">↻ Refresh</button>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span id="lastUpdated" style="font-size:0.74rem;color:var(--muted);"></span>
+        <button type="button" class="refresh-btn" onclick="reload()">↻ Refresh</button>
+      </div>
     </div>
 
     <div id="error"></div>
@@ -683,7 +686,9 @@
       profile: null,
       busy: false,
       busyLabel: '',
-      msg: ''
+      msg: '',
+      okMsg: '',
+      updatedAt: new Date()
     };
 
     try {
@@ -750,6 +755,10 @@
       document.getElementById('s1').style.display = '';
       document.getElementById('playerView').style.display = '';
 
+      var lu = document.getElementById('lastUpdated');
+      if (lu && state.updatedAt) {
+        lu.textContent = 'Updated ' + state.updatedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      }
       renderHero(d);
       renderRegistration(d);
       renderLiveRoster(d);
@@ -764,6 +773,10 @@
         ? '<span class="badge b-pending">⏳ Opens ' + esc(m.openDisplay) + '</span>'
         : '<span class="badge b-closed">🔒 Closed</span>';
 
+      var locHtml = (m.location && m.location !== 'TBD')
+        ? '<a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(m.location) + '" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline;">' + esc(m.location) + ' ↗</a>'
+        : esc(m.location);
+
       document.getElementById('s1').innerHTML =
         '<div class="hero-card">' +
           '<div class="hero-top">' +
@@ -773,7 +786,7 @@
           '<h1 class="hero-title">' + esc(m.sessionTitle) + '</h1>' +
           '<div class="hero-meta">' +
             '<div class="hero-meta-item"><span class="hero-icon">📅</span><span>' + esc(m.eventDisplay) + '</span></div>' +
-            '<div class="hero-meta-item"><span class="hero-icon">📍</span><span>' + esc(m.location) + '</span></div>' +
+            '<div class="hero-meta-item"><span class="hero-icon">📍</span><span>' + locHtml + '</span></div>' +
           '</div>' +
         '</div>';
     }
@@ -812,6 +825,22 @@
 
       html += '<div id="liveMatchError"></div>';
 
+      if (open && state.recentEmails && state.recentEmails.length) {
+        html += '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 6px;">' +
+          '<span style="font-size:0.74rem;color:var(--muted);font-weight:600;">Quick select:</span>' +
+          state.recentEmails.slice(0, 4).map(function (r) {
+            var label = r.name || r.email;
+            var activeChip = state.email === r.email ? 'background:var(--green-soft);border-color:var(--green);color:var(--green-dark);' : 'background:#f8fafc;border-color:var(--border);color:var(--text-soft);';
+            return '<button type="button" onclick="quickSelectEmail(\'' + esc(r.email) + '\')" ' +
+              'style="border:1px solid;' + activeChip + 'border-radius:999px;padding:3px 10px;font-size:0.76rem;font-weight:700;cursor:pointer;">' +
+              esc(label) + '</button>';
+          }).join('') +
+        '</div>';
+      }
+
+      if (state.okMsg) {
+        html += '<div class="note n-green">' + esc(state.okMsg) + '</div>';
+      }
       if (state.msg) {
         html += '<div class="note n-red">' + esc(state.msg) + '</div>';
       }
@@ -1113,10 +1142,19 @@
         .getProfileDirectory(Boolean(forceFresh));
     }
 
+    function quickSelectEmail(email) {
+      state.email = String(email || '').trim().toLowerCase();
+      state.okMsg = '';
+      state.msg = '';
+      var el = document.getElementById('email');
+      if (el) el.value = state.email;
+      check();
+    }
+
     function run(fn, args, label, onOk) {
-      state.busy = true; state.busyLabel = label; state.msg = ''; state.acOpen = false; render();
+      state.busy = true; state.busyLabel = label; state.msg = ''; state.okMsg = ''; state.acOpen = false; render();
       var runner = google.script.run
-        .withSuccessHandler(function (res) { state.busy = false; state.busyLabel = ''; onOk(res); render(); })
+        .withSuccessHandler(function (res) { state.busy = false; state.busyLabel = ''; state.updatedAt = new Date(); onOk(res); render(); })
         .withFailureHandler(function (e) { state.busy = false; state.busyLabel = ''; state.msg = (e && e.message) || 'Request failed.'; render(); });
       runner[fn].apply(runner, args);
     }
@@ -1150,11 +1188,22 @@
     }
 
     function act(kind) {
+      if (kind === 'cancel' && typeof confirm === 'function') {
+        var who = (state.profile && state.profile.profile && state.profile.profile.name) || state.email;
+        if (!confirm('Cancel spot for ' + who + '?')) return;
+      }
       var fn = kind === 'submit' ? 'submitRegistration' : 'cancelRegistration';
       run(fn, [code(), state.email], kind, function (res) {
         if (res.payload) state.data = res.payload;
         if (!res.ok) { state.msg = res.error; return; }
         if (state.profile) state.profile.regStatus = res.regStatus;
+        if (kind === 'submit') {
+          state.okMsg = res.regStatus === 'WAITLIST'
+            ? 'Added to the Waiting List — you will be auto-promoted in FIFO order if a spot opens.'
+            : 'You\'re in! Confirmed on the live roster below.';
+        } else {
+          state.okMsg = 'Spot cancelled.';
+        }
         if (res.teamStatus === 'REBUILD_REQUIRED') state.msg = 'Registration saved. Team display will refresh shortly.';
       });
     }

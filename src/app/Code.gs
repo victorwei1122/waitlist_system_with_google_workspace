@@ -254,6 +254,7 @@ function setupSystem() {
   let report;
   try {
     report = setupInternal_(ss);
+    flushSafely_();
   } finally {
     lock.releaseLock();
   }
@@ -401,6 +402,7 @@ function rebuildTeams(sessionCode, cycleKey, optNow) {
     const profiles = loadProfiles_(true);
     const regs = readRegistrations_(ss);
     reconcileAndRebuildInternal_(ss, regs, item.rule, item.win, ck, now, profiles.ok ? profiles : null, 'REBUILD');
+    flushSafely_();
     return { ok: true, sessionCode: item.rule.sessionCode, cycleKey: ck };
   } finally {
     lock.releaseLock();
@@ -584,6 +586,7 @@ function adminSaveManualTeams(pin, sessionCode, manualText, optNow) {
 
     const cleaned = String(manualText == null ? '' : manualText).replace(/\r\n/g, '\n').trim();
     sheet.getRange(row, map.Manual_Teams).setValue(cleaned);
+    flushSafely_();
 
     return buildAdminDataInternal_(ss, item.rule.sessionCode, now);
   } catch (e) {
@@ -711,6 +714,7 @@ function adminSaveScheduleRule(pin, ruleInput, optNow) {
       const regs = readRegistrations_(ss);
       reconcileAndRebuildInternal_(ss, regs, candidateRule, winCheck, winCheck.cycleKey, now, profiles.ok ? profiles : null, 'REBUILD');
     }
+    flushSafely_();
 
     return buildAdminDataInternal_(ss, code, now);
   } catch (e) {
@@ -733,6 +737,141 @@ function adminChangePin(currentPin, newPin) {
   return { ok: true };
 }
 
+/**
+ * Last-minute admin drop: cancels an ACTIVE/WAITLIST player, triggers FIFO
+ * promotion of W1 -> ACTIVE, and returns refreshed admin state.
+ */
+function adminDropPlayer(pin, sessionCode, rawEmail, optNow) {
+  if (!verifyAdminPin_(pin)) {
+    return err_('UNAUTHORIZED', 'Invalid admin passcode.');
+  }
+  const email = normalizeEmail(rawEmail);
+  if (!isValidEmail(email)) {
+    return err_('INVALID_EMAIL', 'Invalid player email.');
+  }
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
+    return err_('LOCK_TIMEOUT', 'System busy. Please retry.');
+  }
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const now = nowMs_(optNow);
+    const sessions = loadSessions_(ss, now);
+    const item = findSession_(sessions, sessionCode) || chooseSession_(sessions, sessionCode, now);
+    if (!item || !item.win.ok) {
+      return err_('SCHEDULE_CONFIG_ERROR', 'Target session is unavailable.');
+    }
+
+    const regs = readRegistrations_(ss);
+    const matches = regs.rows.filter(function (r) {
+      return r.v.Cycle_Key === item.win.cycleKey && r.v.Session_Code === item.rule.sessionCode && r.v.Email === email;
+    });
+    if (!matches.length || matches[0].v.Status === 'CANCELLED') {
+      return err_('NOT_REGISTERED', 'Player is not currently signed up.');
+    }
+
+    updateRegRow_(regs, matches[0], {
+      Status: 'CANCELLED',
+      Queue_Entered_At: '',
+      Updated_At: new Date(now),
+    });
+
+    const profiles = loadProfiles_(true);
+    reconcileAndRebuildInternal_(
+      ss,
+      regs,
+      item.rule,
+      item.win,
+      item.win.cycleKey,
+      now,
+      profiles.ok ? profiles : null,
+      'ADMIN_DROP'
+    );
+    flushSafely_();
+    return buildAdminDataInternal_(ss, item.rule.sessionCode, now);
+  } catch (e) {
+    logError_('adminDropPlayer', 'SERVER_ERROR', sessionCode, '', e);
+    return err_('SERVER_ERROR', (e && e.message) || 'Failed to drop player.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Inline Skill_Level_Audit update (1-5 or blank to clear) in Player Database Master.
+ */
+function adminUpdateSkillAudit(pin, rawEmail, rawSkillAudit, optNow) {
+  if (!verifyAdminPin_(pin)) {
+    return err_('UNAUTHORIZED', 'Invalid admin passcode.');
+  }
+  const email = normalizeEmail(rawEmail);
+  if (!isValidEmail(email)) {
+    return err_('INVALID_EMAIL', 'Invalid player email.');
+  }
+  const cleanVal = String(rawSkillAudit == null ? '' : rawSkillAudit).trim();
+  let auditNum = '';
+  if (cleanVal !== '') {
+    const n = parseInt(cleanVal, 10);
+    if (!Number.isInteger(n) || n < 1 || n > 5) {
+      return err_('INVALID_INPUT', 'Skill_Level_Audit must be an integer 1–5 (or blank to clear).');
+    }
+    auditNum = n;
+  }
+
+  try {
+    const book = SpreadsheetApp.openById(getProfileSheetId_());
+    const sheet = book.getSheetByName('Profiles') || book.getSheets()[0];
+    if (!sheet || sheet.getLastRow() < 2) {
+      return err_('PROFILE_NOT_FOUND', 'Profiles sheet is empty.');
+    }
+    const map = headerMap_(sheet);
+    if (!map.Email || !map.Skill_Level_Audit) {
+      return err_('PROFILE_SOURCE_UNAVAILABLE', 'Profiles sheet is missing Email or Skill_Level_Audit column.');
+    }
+    const last = sheet.getLastRow();
+    const emails = sheet.getRange(2, map.Email, last - 1, 1).getValues();
+    let updated = 0;
+    for (let i = 0; i < emails.length; i++) {
+      if (normalizeEmail(emails[i][0]) === email) {
+        sheet.getRange(i + 2, map.Skill_Level_Audit).setValue(auditNum);
+        updated++;
+      }
+    }
+    if (!updated) {
+      return err_('PROFILE_NOT_FOUND', 'Player not found in Profiles.');
+    }
+    resetProfileCacheForTests_();
+    try {
+      if (typeof CacheService !== 'undefined') {
+        CacheService.getScriptCache().put('PROFILE_MASTER_CACHE_V1', '', 1);
+      }
+    } catch (_) {}
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const now = nowMs_(optNow);
+    const sessions = loadSessions_(ss, now);
+    const item = chooseSession_(sessions, '', now);
+    if (item && item.win.ok) {
+      const profiles = loadProfiles_(true);
+      const regs = readRegistrations_(ss);
+      reconcileAndRebuildInternal_(
+        ss,
+        regs,
+        item.rule,
+        item.win,
+        item.win.cycleKey,
+        now,
+        profiles.ok ? profiles : null,
+        'SKILL_AUDIT'
+      );
+    }
+    return buildAdminDataInternal_(ss, '', now);
+  } catch (e) {
+    logError_('adminUpdateSkillAudit', 'SERVER_ERROR', '', '', e);
+    return err_('SERVER_ERROR', (e && e.message) || 'Failed to update Skill_Level_Audit.');
+  }
+}
+
 // ============================================================================
 // TRANSACTIONAL REGISTRATION ENGINE (§7, §8, §15)
 // ============================================================================
@@ -742,6 +881,9 @@ function mutateRegistration_(action, sessionCode, rawEmail, optNow) {
   if (!isValidEmail(email)) {
     return err_('INVALID_EMAIL', 'Please enter a valid email address.');
   }
+
+  // Resolve read-only Profile_Master outside ScriptLock to avoid holding the lock across external openById() calls.
+  const prof = lookupProfile_(email);
 
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
@@ -772,7 +914,6 @@ function mutateRegistration_(action, sessionCode, rawEmail, optNow) {
       });
     }
 
-    const prof = lookupProfile_(email);
     if (!prof.ok) {
       return Object.assign(prof, { email: email, profileFormUrl: getProfileFormUrl_() });
     }
@@ -864,6 +1005,7 @@ function mutateRegistration_(action, sessionCode, rawEmail, optNow) {
       teamStatus = 'REBUILD_REQUIRED';
       logError_('mutateRegistration_', 'TEAM_BOARD_ERROR', code, cycleKey, e);
     }
+    flushSafely_();
 
     return {
       ok: true,
@@ -909,7 +1051,7 @@ function reconcileAndRebuildInternal_(ss, regs, rule, win, cycleKey, nowMs, prof
         if (String(r.v[k]) !== String(fresh[k])) changed[k] = fresh[k];
       });
       if (Object.keys(changed).length) {
-        updateRegRow_(regs, r, changed);
+        updateRegRow_(regs, r, changed, true);
       }
     }
     eligibleRows.push(r);
@@ -937,12 +1079,12 @@ function reconcileAndRebuildInternal_(ss, regs, rule, win, cycleKey, nowMs, prof
           Status: 'ACTIVE',
           Queue_Entered_At: '',
           Updated_At: nowDate,
-        });
+        }, true);
         activeRows.push(w);
       }
     }
 
-    // Demote excess ACTIVE to WAITLIST if ACTIVE > capacity (§8.8), preserving First_Submitted_At order.
+    // Demote excess ACTIVE to WAITLIST if ACTIVE > capacity (§8.8), anchoring to original signup/queue time.
     if (activeRows.length > capInfo.capacity) {
       activeRows.sort(compareFirstSubmitted_);
       const excess = activeRows.slice(capInfo.capacity);
@@ -950,12 +1092,14 @@ function reconcileAndRebuildInternal_(ss, regs, rule, win, cycleKey, nowMs, prof
         const ex = excess[i];
         updateRegRow_(regs, ex, {
           Status: 'WAITLIST',
-          Queue_Entered_At: new Date(nowMs + i),
+          Queue_Entered_At: ex.v.Queue_Entered_At || ex.v.First_Submitted_At || new Date(nowMs + i),
           Updated_At: nowDate,
-        });
+        }, true);
       }
     }
   }
+
+  flushRegistrationsBatch_(regs);
 
   const finalActive = eligibleRows
     .filter(function (r) {
@@ -1234,6 +1378,14 @@ function evaluateAutoTeams(activePlayers, waitlistPlayers, rule, win, nowMs) {
  * §9.4–§9.6: Sort ACTIVE by Skill DESC, First_Submitted_At ASC, Email ASC.
  * Snake Draft: 2 teams (A, B, B, A...) or 4 teams (A, B, C, D, D, C, B, A...).
  */
+function primaryPos_(p) {
+  return String((p && p.position) || '').toUpperCase().split(',')[0].trim();
+}
+
+function isGoalkeeper_(p) {
+  return primaryPos_(p) === 'GOALKEEPER';
+}
+
 function generateSnakeDraftTeams(activePlayers, teamCount) {
   const K = teamCount === 4 ? 4 : 2;
   const labels = K === 4 ? APP.TEAM_LABELS_4 : APP.TEAM_LABELS_2;
@@ -1246,11 +1398,82 @@ function generateSnakeDraftTeams(activePlayers, teamCount) {
   const buckets = [];
   for (let t = 0; t < K; t++) buckets.push([]);
 
-  for (let i = 0; i < sorted.length; i++) {
-    const round = Math.floor(i / K);
-    const offset = i % K;
-    const teamIdx = round % 2 === 0 ? offset : K - 1 - offset;
-    buckets[teamIdx].push(sorted[i]);
+  const gks = sorted.filter(isGoalkeeper_);
+  const outfield = sorted.filter(function (p) { return !isGoalkeeper_(p); });
+  const hasMetadata = sorted.some(function (p) { return Boolean(p.position || p.ageGroup); });
+
+  if (!gks.length && !hasMetadata) {
+    for (let i = 0; i < sorted.length; i++) {
+      const round = Math.floor(i / K);
+      const offset = i % K;
+      const teamIdx = round % 2 === 0 ? offset : K - 1 - offset;
+      buckets[teamIdx].push(sorted[i]);
+    }
+  } else {
+    const teamSkill = new Array(K).fill(0);
+    const countAttr = function (idx, fn) {
+      let c = 0;
+      buckets[idx].forEach(function (m) { if (fn(m)) c++; });
+      return c;
+    };
+
+    // 1. Distribute Goalkeepers first (1 per team, lowest skillTotal first)
+    gks.forEach(function (gk, idx) {
+      let best = 0;
+      for (let t = 1; t < K; t++) {
+        const gkDiff = countAttr(t, isGoalkeeper_) - countAttr(best, isGoalkeeper_);
+        if (gkDiff < 0 || (gkDiff === 0 && teamSkill[t] < teamSkill[best])) {
+          best = t;
+        }
+      }
+      buckets[best].push(gk);
+      teamSkill[best] += Number(gk.skill) || 0;
+    });
+
+    // 2. Snake-draft remaining outfield players, balancing count, skill, position & ageGroup
+    let cursor = 0;
+    while (cursor < outfield.length) {
+      const round = Math.floor((gks.length + cursor) / K);
+      const dir = [];
+      for (let o = 0; o < K; o++) {
+        dir.push(round % 2 === 0 ? o : K - 1 - o);
+      }
+      // Pick available teams in this round (preferring teams with fewer players so GK teams balance out)
+      const minLen = Math.min.apply(null, buckets.map(function (b) { return b.length; }));
+      const roundOrder = dir.filter(function (t) { return buckets[t].length === minLen; })
+        .concat(dir.filter(function (t) { return buckets[t].length > minLen; }));
+
+      for (let r = 0; r < roundOrder.length && cursor < outfield.length; r++) {
+        const p = outfield[cursor++];
+        const pos = primaryPos_(p);
+        const age = String(p.ageGroup || '').toUpperCase();
+        // Look ahead within the same round's remaining slots if current team already has more of this pos/age at equal count
+        let chosen = roundOrder[r];
+        if (pos || age) {
+          let bestScore = Infinity;
+          for (let j = r; j < roundOrder.length; j++) {
+            const cand = roundOrder[j];
+            if (buckets[cand].length > buckets[chosen].length) continue;
+            const posCnt = pos ? countAttr(cand, function (m) { return primaryPos_(m) === pos; }) : 0;
+            const ageCnt = age ? countAttr(cand, function (m) { return String(m.ageGroup || '').toUpperCase() === age; }) : 0;
+            const score = buckets[cand].length * 1000 + posCnt * 20 + ageCnt * 5 + teamSkill[cand] * 0.01;
+            if (score < bestScore) {
+              bestScore = score;
+              chosen = cand;
+            }
+          }
+          // Swap chosen into position r so it is picked once this round
+          const swapIdx = roundOrder.indexOf(chosen);
+          if (swapIdx !== r) {
+            const tmp = roundOrder[r];
+            roundOrder[r] = roundOrder[swapIdx];
+            roundOrder[swapIdx] = tmp;
+          }
+        }
+        buckets[chosen].push(p);
+        teamSkill[chosen] += Number(p.skill) || 0;
+      }
+    }
   }
 
   const teams = buckets.map(function (players, idx) {
@@ -1824,14 +2047,44 @@ function appendRow_(regs, obj) {
   regs.rows.push({ rowNum: rowNum, raw: raw, v: v });
 }
 
-/** Single-RPC contiguous row write on Registrations (preserves any extra columns). */
-function updateRegRow_(regs, rowEntry, changes) {
+/** Single-RPC contiguous row write on Registrations (or deferred for batch flush). */
+function updateRegRow_(regs, rowEntry, changes, deferWrite) {
   Object.keys(changes).forEach(function (k) {
     rowEntry.v[k] = changes[k];
     if (regs.map[k]) rowEntry.raw[regs.map[k] - 1] = changes[k];
   });
   rowEntry.v.Status = String(rowEntry.v.Status || '').trim().toUpperCase();
+  if (deferWrite) {
+    rowEntry._dirty = true;
+    return;
+  }
   regs.sheet.getRange(rowEntry.rowNum, 1, 1, rowEntry.raw.length).setValues([rowEntry.raw]);
+}
+
+/** Flushes all deferred dirty Registrations rows in 1 contiguous batch setValues() RPC when >= 2 rows changed. */
+function flushRegistrationsBatch_(regs) {
+  if (!regs || !regs.rows || !regs.rows.length) return;
+  const dirty = regs.rows.filter(function (r) { return r._dirty; });
+  if (!dirty.length) return;
+  if (dirty.length === 1) {
+    dirty[0]._dirty = false;
+    regs.sheet.getRange(dirty[0].rowNum, 1, 1, dirty[0].raw.length).setValues([dirty[0].raw]);
+    return;
+  }
+  const width = Math.max(regs.width || 0, APP.REG_HEADERS.length);
+  const block = regs.rows.map(function (r) {
+    r._dirty = false;
+    return r.raw;
+  });
+  regs.sheet.getRange(2, 1, block.length, width).setValues(block);
+}
+
+function flushSafely_() {
+  try {
+    if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
+      SpreadsheetApp.flush();
+    }
+  } catch (_) {}
 }
 
 function findBoardRow_(sheet, map, cycleKey, code) {
@@ -1919,6 +2172,7 @@ function ensureBoardUpToDate_(ss, item, nowMs) {
   try {
     const regs = readRegistrations_(ss);
     const manualText = reconcileAndRebuildInternal_(ss, regs, item.rule, item.win, item.win.cycleKey, nowMs, null, 'INIT');
+    flushSafely_();
     return { regs: regs, manualText: manualText };
   } catch (e) {
     logError_('ensureBoardUpToDate_', 'TEAM_BOARD_ERROR', item.rule.sessionCode, item.win.cycleKey, e);
@@ -2268,5 +2522,7 @@ if (typeof module !== 'undefined' && module.exports) {
     adminRebuildTeams,
     adminSaveScheduleRule,
     adminChangePin,
+    adminDropPlayer,
+    adminUpdateSkillAudit,
   };
 }

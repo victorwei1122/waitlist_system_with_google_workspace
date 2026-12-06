@@ -197,6 +197,9 @@
       teamCountDraft: 2,
       rawTextDraft: '',
       showRawText: false,
+      manualSearch: '',
+      onlyUnassigned: false,
+      jerseyColors: { 'Team A': 'White', 'Team B': 'Dark', 'Team C': 'Red', 'Team D': 'Blue' },
       busy: false
     };
 
@@ -447,12 +450,44 @@
       }
       var lines = ['⚽ *' + m.sessionTitle + '* (' + m.eventDisplay + ')', '📍 ' + m.location, ''];
       teams.forEach(function (t) {
-        lines.push('*' + t.name + ' (' + t.count + ')*');
+        var jersey = state.jerseyColors && state.jerseyColors[t.name] ? ' · ' + state.jerseyColors[t.name] : '';
+        lines.push('*' + t.name + jersey + ' (' + t.count + ')*');
         t.players.forEach(function (n, idx) { lines.push((idx + 1) + '. ' + n); });
         lines.push('');
       });
       navigator.clipboard.writeText(lines.join('\n')).then(function () {
         flash('Copied clean WhatsApp team lineup to clipboard!', 'green');
+      });
+    }
+
+    function setJerseyColor(teamName, val) {
+      state.jerseyColors[teamName] = String(val || '').trim();
+    }
+
+    function setManualSearch(val) {
+      state.manualSearch = String(val || '');
+      renderManualCard();
+    }
+
+    function toggleOnlyUnassigned() {
+      state.onlyUnassigned = !state.onlyUnassigned;
+      renderManualCard();
+    }
+
+    function dropPlayer(email, name) {
+      if (typeof confirm === 'function' && !confirm('Drop ' + name + ' (' + email + ')? If a waitlist exists, W1 will be auto-promoted.')) {
+        return;
+      }
+      rpc('adminDropPlayer', [state.pin, state.sessionCode, email], function (res) {
+        flash('Dropped ' + name + ' and reconciled roster/waitlist.', 'amber');
+        applyAdminData(res);
+      });
+    }
+
+    function updateSkillAudit(email, val) {
+      rpc('adminUpdateSkillAudit', [state.pin, email, val], function (res) {
+        flash('Updated Skill_Level_Audit for ' + email + '.', 'green');
+        applyAdminData(res);
       });
     }
 
@@ -567,8 +602,14 @@
       }).join('');
 
       var unassigned = active.length - assignedCount;
-      var playerRows = active.length
-        ? active.map(function (p) {
+      var q = (state.manualSearch || '').trim().toLowerCase();
+      var filteredActive = active.filter(function (p) {
+        if (state.onlyUnassigned && state.assignments[p.email]) return false;
+        if (q && p.name.toLowerCase().indexOf(q) === -1 && p.email.toLowerCase().indexOf(q) === -1) return false;
+        return true;
+      });
+      var playerRows = filteredActive.length
+        ? filteredActive.map(function (p) {
             var cur = state.assignments[p.email] || '';
             var btns = labels.map(function (lb) {
               var shortLb = lb.replace('Team ', '');
@@ -580,7 +621,25 @@
               '<div style="display:flex;gap:4px;">' + btns + '</div>' +
             '</div>';
           }).join('')
-        : '<div style="font-size:0.85rem;color:var(--muted);">No ACTIVE players signed up yet.</div>';
+        : '<div style="padding:10px;font-size:0.85rem;color:var(--muted);">No matching ACTIVE players.</div>';
+
+      var jerseyBar =
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;font-size:0.78rem;">' +
+          '<span style="font-weight:700;color:var(--text-soft);">👕 Jersey Colors (WhatsApp):</span>' +
+          labels.map(function (lb) {
+            return '<label style="display:inline-flex;align-items:center;gap:4px;">' + esc(lb.replace('Team ', '')) + ':' +
+              '<input type="text" class="input" style="width:76px;padding:3px 7px;font-size:0.78rem;" value="' + esc(state.jerseyColors[lb] || '') + '" oninput="setJerseyColor(\'' + esc(lb) + '\', this.value)" />' +
+            '</label>';
+          }).join('') +
+        '</div>';
+
+      var filterBar =
+        '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap;">' +
+          '<input type="search" class="input" style="flex:1;min-width:180px;padding:6px 10px;" placeholder="Filter players by name or email..." value="' + esc(state.manualSearch) + '" oninput="setManualSearch(this.value)" />' +
+          '<button type="button" class="btn btn-sm' + (state.onlyUnassigned ? ' btn-blue' : '') + '" onclick="toggleOnlyUnassigned()">' +
+            (state.onlyUnassigned ? '✓ Unassigned Only' : 'Unassigned Only') +
+          '</button>' +
+        '</div>';
 
       var waitlist = ad.waitlistPlayers || [];
       var waitlistSection =
@@ -626,6 +685,8 @@
             ? '<div style="font-size:0.8rem;color:var(--amber);font-weight:700;margin-bottom:8px;">⚠️ ' + unassigned + ' ACTIVE player(s) not yet assigned to a team in the draft below.</div>'
             : '') +
           '<div class="grid-2" style="margin-bottom:14px;">' + draftBoxes + '</div>' +
+          jerseyBar +
+          filterBar +
           '<div style="border:1px solid var(--border);border-radius:12px;background:#fff;">' + playerRows + '</div>' +
           waitlistSection +
           rawSection +
@@ -640,7 +701,17 @@
       var wait = ad.waitlistPlayers || [];
 
       var activeRows = active.map(function (p) {
-        return '<tr><td>' + p.order + '</td><td><b>' + esc(p.name) + '</b></td><td>' + esc(p.email) + '</td><td>★' + p.skill + '</td><td>' + esc(p.position) + '</td></tr>';
+        var opts = ['', 1, 2, 3, 4, 5].map(function (v) {
+          var lbl = v === '' ? 'Self' : '★' + v;
+          return '<option value="' + v + '"' + (Number(p.skill) === v ? ' selected' : '') + '>' + lbl + '</option>';
+        }).join('');
+        return '<tr>' +
+          '<td>' + p.order + '</td>' +
+          '<td><b>' + esc(p.name) + '</b><div style="font-size:0.74rem;color:var(--muted);">' + esc(p.email) + '</div></td>' +
+          '<td><select class="input" style="width:78px;padding:3px 6px;font-size:0.78rem;" onchange="updateSkillAudit(\'' + esc(p.email) + '\', this.value)">' + opts + '</select></td>' +
+          '<td>' + esc(p.position) + '</td>' +
+          '<td><button type="button" class="btn btn-sm btn-danger" onclick="dropPlayer(\'' + esc(p.email) + '\', \'' + esc(p.name) + '\')">Drop</button></td>' +
+        '</tr>';
       }).join('');
 
       var waitRows = wait.map(function (p) {
@@ -651,7 +722,7 @@
         '<div class="card">' +
           '<h3 class="card-title" style="margin-bottom:12px;">3. 📋 Live Player Roster (' + active.length + ' Playing · ' + wait.length + ' Waitlist)</h3>' +
           (active.length
-            ? '<table><thead><tr><th>#</th><th>Name</th><th>Email</th><th>Skill</th><th>Position</th></tr></thead><tbody>' + activeRows + '</tbody></table>'
+            ? '<table><thead><tr><th>#</th><th>Player</th><th>Skill Audit</th><th>Position</th><th>Action</th></tr></thead><tbody>' + activeRows + '</tbody></table>'
             : '<div style="font-size:0.85rem;color:var(--muted);">No ACTIVE players yet.</div>') +
           (wait.length
             ? '<h4 style="margin:16px 0 8px;font-size:0.88rem;color:var(--amber);">Waiting List (FIFO)</h4>' +

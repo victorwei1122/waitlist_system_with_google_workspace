@@ -152,4 +152,71 @@ describe('L2/L3 Admin Console — PIN Auth, Manual Teams Editor & Schedule_Rules
     assert.equal(created.scheduleRules.some((r) => r.sessionCode === 'FRI_SPECIAL'), true);
     assert.equal(created.pageData.sessionMeta.sessionCode, 'FRI_SPECIAL');
   });
+
+  it('adminDropPlayer removes ACTIVE player and auto-promotes W1 FIFO, and adminUpdateSkillAudit updates Profiles', () => {
+    env = createTestEnv(app, { profileCount: 12, envName: 'qa' });
+    const sched = env.mainSs.getSheetByName('Schedule_Rules');
+    sched.getRange(3, 10).setValue(5); // Players_Per_Team = 5 -> 2 teams = 10 capacity
+
+    const tPhaseB = new Date(app.zonedWallClockToEpochMs(2026, 12, 3, 20, 0, 'America/Toronto'));
+    for (let i = 1; i <= 11; i++) {
+      app.submitRegistration('SAT_AM', `synth.player${i}@example.test`, new Date(tPhaseB.getTime() + i * 100));
+    }
+    assert.equal(app.checkProfile('synth.player11@example.test', 'SAT_AM', tPhaseB).regStatus, 'WAITLIST');
+
+    // Drop player 1 -> W1 (player 11) auto-promoted to ACTIVE
+    const dropped = app.adminDropPlayer('mgsa2026', 'SAT_AM', 'synth.player1@example.test', new Date(tPhaseB.getTime() + 5000));
+    assert.equal(dropped.ok, true);
+    assert.equal(app.checkProfile('synth.player1@example.test', 'SAT_AM', tPhaseB).regStatus, 'CANCELLED');
+    assert.equal(app.checkProfile('synth.player11@example.test', 'SAT_AM', tPhaseB).regStatus, 'ACTIVE');
+
+    // Inline Skill_Level_Audit update on player 2 -> reflects in Profiles and adminData
+    const audited = app.adminUpdateSkillAudit('mgsa2026', 'synth.player2@example.test', 5, new Date(tPhaseB.getTime() + 6000));
+    assert.equal(audited.ok, true);
+    const p2 = audited.activePlayers.find((p) => p.email === 'synth.player2@example.test');
+    assert.equal(p2.skill, 5);
+  });
+
+  it('generateSnakeDraftTeams distributes Goalkeepers 1-per-team first and balances positions/age groups', () => {
+    const players = [
+      { email: 'gk1@example.test', name: 'GK1', skill: 5, firstMs: 1, position: 'GOALKEEPER', ageGroup: '30_39' },
+      { email: 'gk2@example.test', name: 'GK2', skill: 4, firstMs: 2, position: 'GOALKEEPER', ageGroup: '40_PLUS' },
+      { email: 'd1@example.test', name: 'D1', skill: 3, firstMs: 3, position: 'DEFENSE', ageGroup: '40_PLUS' },
+      { email: 'd2@example.test', name: 'D2', skill: 3, firstMs: 4, position: 'DEFENSE', ageGroup: 'UNDER_30' },
+      { email: 'f1@example.test', name: 'F1', skill: 3, firstMs: 5, position: 'FORWARD_STRIKER', ageGroup: 'UNDER_30' },
+      { email: 'f2@example.test', name: 'F2', skill: 3, firstMs: 6, position: 'FORWARD_STRIKER', ageGroup: '30_39' },
+    ];
+    const res = app.generateSnakeDraftTeams(players, 2);
+    assert.equal(res.teams.length, 2);
+    assert.equal(res.teams[0].count, 3);
+    assert.equal(res.teams[1].count, 3);
+    // Exactly 1 GK on each team
+    assert.equal(res.teams[0].players.filter((p) => p.position === 'GOALKEEPER').length, 1);
+    assert.equal(res.teams[1].players.filter((p) => p.position === 'GOALKEEPER').length, 1);
+    // Exactly 1 DEFENSE on each team
+    assert.equal(res.teams[0].players.filter((p) => p.position === 'DEFENSE').length, 1);
+    assert.equal(res.teams[1].players.filter((p) => p.position === 'DEFENSE').length, 1);
+  });
+
+  it('calls SpreadsheetApp.flush() on mutations, preserves 39->40->39 waitlist anchor, and minimizes OAuth scopes', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../../src/app/appsscript.json'), 'utf8'));
+    assert.equal(manifest.oauthScopes.includes('https://www.googleapis.com/auth/forms'), false);
+    assert.equal(manifest.oauthScopes.includes('https://www.googleapis.com/auth/spreadsheets'), true);
+
+    env = createTestEnv(app, { profileCount: 45, envName: 'qa' });
+    const tPhaseB = new Date(app.zonedWallClockToEpochMs(2026, 12, 3, 20, 0, 'America/Toronto'));
+    const flushesBefore = env.getFlushCount();
+
+    // Register 40 players in reverse-alphabetical-safe order so First_Submitted_At governs priority
+    for (let i = 1; i <= 40; i++) {
+      app.submitRegistration('SAT_AM', `synth.player${i}@example.test`, new Date(tPhaseB.getTime() + i * 1000));
+    }
+    assert.ok(env.getFlushCount() > flushesBefore);
+
+    // Cancel player 40 -> drops 40 -> 39 (2 teams, 24 ACTIVE, 15 WAITLIST: players 25..39 in exact signup order)
+    const afterDrop = app.cancelRegistration('SAT_AM', 'synth.player40@example.test', new Date(tPhaseB.getTime() + 50000));
+    assert.equal(afterDrop.payload.rosterStats.teamCount, 2);
+    assert.equal(afterDrop.payload.allPlayers.waitlist[0].name, 'SynthPlayer25');
+    assert.equal(afterDrop.payload.allPlayers.waitlist[14].name, 'SynthPlayer39');
+  });
 });

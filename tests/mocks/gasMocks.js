@@ -196,6 +196,7 @@ function createGasGlobals({
   const propsStore = { ...initialProps };
   const cacheStore = {};
   let uuidCounter = 0;
+  let flushCount = 0;
 
   global.SpreadsheetApp = {
     getActiveSpreadsheet: () => mainSs,
@@ -205,6 +206,7 @@ function createGasGlobals({
     },
     getUi: () => { throw new Error('headless'); },
     ProtectionType: { RANGE: 'RANGE' },
+    flush: () => { flushCount++; },
   };
 
   global.LockService = {
@@ -251,6 +253,7 @@ function createGasGlobals({
 
   return {
     setLockAvailable: (v) => { lockAvailable = Boolean(v); },
+    getFlushCount: () => flushCount,
     propsStore,
     cacheStore,
   };
