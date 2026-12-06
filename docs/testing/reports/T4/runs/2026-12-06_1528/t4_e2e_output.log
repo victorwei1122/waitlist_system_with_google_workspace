@@ -1,0 +1,20 @@
+
+> mgsa-pickup-soccer@1.6.8 test:e2e
+> playwright test
+
+
+Running 4 tests using 1 worker
+
+  ✓  1 tests/e2e/qa_e2e.spec.js:30:3 › T4 Live Google QA End-to-End Verification › J1: QA Player Web App loads with QA #envBadge and no Admin tab (4.6s)
+  ✓  2 tests/e2e/qa_e2e.spec.js:44:3 › T4 Live Google QA End-to-End Verification › J2 (AT-42, AT-44): Multi-context anonymous access and CLOSED/OPEN control states (4.8s)
+  ✓  3 tests/e2e/qa_e2e.spec.js:78:3 › T4 Live Google QA End-to-End Verification › J3: QA Admin Console (?page=admin) unlocks with PIN and shows Teams, Waitlist Replacement & Match Settings (5.7s)
+  -  4 tests/e2e/qa_e2e.spec.js:95:3 › T4 Live Google QA End-to-End Verification › J4 (AT-12, AT-14, AT-36): Controlled synthetic submit & concurrent browser requests (opt-in via E2E_RUN_MUTATIONS=1)
+
+  1 skipped
+  3 passed (16.0s)
+
+To open last HTML report run:
+
+  npx playwright show-report
+
+EXIT_CODE=0

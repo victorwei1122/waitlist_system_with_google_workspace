@@ -1,4 +1,4 @@
-# MGSA Pickup Soccer — Master Links & System Guide (TDD V1.6.7)
+# MGSA Pickup Soccer — Master Links & System Guide (TDD V1.6.8)
 
 Everything runs through **one single mobile Web App** (no Google Site needed) backed by **two Google Sheets** per environment (`dev`, `qa`, `uat`, `prod`). See [`ENVIRONMENTS.md`](ENVIRONMENTS.md) for `clasp` push/deploy commands.
 

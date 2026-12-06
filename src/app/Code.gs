@@ -1,18 +1,19 @@
 /**
- * Soccer Activity Registration System — TDD V1.6.7
- * Architecture: Google Apps Script Web App + Google Sheets
+ * Soccer Activity Registration System — TDD V1.6.8
+ * Architecture: Google Apps Script Web App (Player Index.html + Admin.html) + Google Sheets
  *
  * App Spreadsheet (`Match_Registration_App`) has exactly 3 worksheets:
  *   1. Schedule_Rules — recurring weekly or ad-hoc one-time sessions
  *   2. Registrations  — authoritative registration ledger (ACTIVE / WAITLIST / CANCELLED)
- *   3. Team_Board     — Section 2 display (All_Players, Auto_Teams, admin-only Manual_Teams)
+ *   3. Team_Board     — All_Players, Auto_Teams, admin-only Manual_Teams
  *
- * External Spreadsheet (`Profile_Master`, read-only):
+ * External Spreadsheet (`Profile_Master`):
  *   - Profiles (or Form Responses 1): permanent Player_ID, Email, Preferred_Name,
  *     Age_Group, Skill_Level_Self, Skill_Level_Audit, Preferred_Position, Timestamp
  */
 
 const APP = {
+  VERSION: '1.6.8',
   ENV_NAME: 'prod',
   DEFAULT_ADMIN_PIN: 'mgsa2026',
   TIME_ZONE: 'America/Toronto',
@@ -22,7 +23,7 @@ const APP = {
   PROFILE_FORM_URL:
     'https://docs.google.com/forms/d/e/1FAIpQLScAD3nlMl58SUWT0-6UtJkWbkRrPbtfseP0pNwXbZ_IpkPBkA/viewform',
   MANUAL_TEAMS_EDITORS: [],
-  MANUAL_PROTECTION_DESC: 'Manual_Teams — administrators only (TDD V1.6.7 §10.5)',
+  MANUAL_PROTECTION_DESC: 'Manual_Teams — administrators only (TDD V1.6.8 §10.5)',
   ONE_TIME_GRACE_MS: 3 * 3600000,
   SHEETS: {
     SCHEDULE: 'Schedule_Rules',
@@ -221,7 +222,7 @@ function onOpen() {
   const ui = getUiSafely_();
   if (!ui) return;
   ui.createMenu('Signup Admin')
-    .addItem('Setup / Repair Sheets (TDD V1.6.7)', 'setupSystem')
+    .addItem('Setup / Repair Sheets (TDD V1.6.8)', 'setupSystem')
     .addItem('Rebuild Teams (Current Cycles)', 'rebuildAllCurrentTeams')
     .addToUi();
 }
@@ -524,6 +525,7 @@ function buildAdminDataInternal_(ss, sessionCode, now) {
     ok: true,
     env: getEnvName_(),
     hasActiveSession: true,
+    lateCancelPhase: getLateCancellationPhase(item.win, now),
     pageData: pageData,
     activePlayers: activePlayers,
     waitlistPlayers: waitlistPlayers,
@@ -770,6 +772,52 @@ function adminDropPlayer(pin, sessionCode, rawEmail, optNow) {
       return err_('NOT_REGISTERED', 'Player is not currently signed up.');
     }
 
+    const latePhase = getLateCancellationPhase(item.win, now);
+    const wasActive = matches[0].v.Status === 'ACTIVE';
+
+    if (latePhase !== 'NORMAL' && wasActive) {
+      // Within 1 hour of kickoff (CLOSED): automatic waitlist pulling is stopped.
+      // Freeze existing teams, release only the dropped spot, and let waitlist players
+      // claim the spot in the WhatsApp group.
+      const cycleRowsBefore = regs.rows.filter(function (r) {
+        return r.v.Cycle_Key === item.win.cycleKey && r.v.Session_Code === item.rule.sessionCode;
+      });
+      const activeBefore = cycleRowsBefore
+        .filter(function (r) { return r.v.Status === 'ACTIVE'; })
+        .map(toPlayerObj_)
+        .sort(comparePlayerFirst_);
+      const waitlistBefore = cycleRowsBefore
+        .filter(function (r) { return r.v.Status === 'WAITLIST'; })
+        .map(toPlayerObj_)
+        .sort(comparePlayerWaitlist_);
+      const rawManual = readManualTeams_(ss, item.win.cycleKey, item.rule.sessionCode);
+      const frozenTeams = getCurrentFrozenTeams_(rawManual, activeBefore, waitlistBefore, item.rule, item.win, now);
+
+      updateRegRow_(regs, matches[0], {
+        Status: 'CANCELLED',
+        Queue_Entered_At: '',
+        Updated_At: new Date(now),
+      });
+
+      if (frozenTeams && frozenTeams.length) {
+        const result = assignLateReplacements(frozenTeams, [email], []);
+        writeBoardManualColumn_(ss, item.win.cycleKey, item.rule.sessionCode, serializeTeamsToManualText_(result.teams));
+      }
+      const activeAfter = activeBefore.filter(function (p) { return p.email !== email; });
+      const autoAfter = evaluateAutoTeams(activeAfter, waitlistBefore, item.rule, item.win, now);
+      writeBoardAutoColumns_(
+        ss,
+        item.win.cycleKey,
+        item.rule.sessionCode,
+        formatAllPlayersText_(activeAfter, waitlistBefore),
+        formatAutoTeamsText_(autoAfter)
+      );
+      flushSafely_();
+      const adminOut = buildAdminDataInternal_(ss, item.rule.sessionCode, now);
+      adminOut.lateCancelMode = true;
+      return adminOut;
+    }
+
     updateRegRow_(regs, matches[0], {
       Status: 'CANCELLED',
       Queue_Entered_At: '',
@@ -792,6 +840,152 @@ function adminDropPlayer(pin, sessionCode, rawEmail, optNow) {
   } catch (e) {
     logError_('adminDropPlayer', 'SERVER_ERROR', sessionCode, '', e);
     return err_('SERVER_ERROR', (e && e.message) || 'Failed to drop player.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Final-Hour Frozen-Roster In-Place Replacement (Single or Batch, 2 or 4 Teams).
+ * Drops 0+ ACTIVE players and places 0+ WhatsApp-confirmed WAITLIST players into open team slots
+ * using optimal GK/Skill/Position/Age balance WITHOUT moving any existing players.
+ * Saves the updated teams to Manual_Teams as the authoritative final roster.
+ */
+function adminLateCancelReplace(pin, sessionCode, rawDroppedEmails, rawConfirmedWaitlistEmails, optNow) {
+  if (!verifyAdminPin_(pin)) {
+    return err_('UNAUTHORIZED', 'Invalid admin passcode.');
+  }
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
+    return err_('LOCK_TIMEOUT', 'System busy. Please retry.');
+  }
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const now = nowMs_(optNow);
+    const sessions = loadSessions_(ss, now);
+    const item = findSession_(sessions, sessionCode) || chooseSession_(sessions, sessionCode, now);
+    if (!item || !item.win.ok) {
+      return err_('SCHEDULE_CONFIG_ERROR', 'Target session is unavailable.');
+    }
+
+    const latePhase = getLateCancellationPhase(item.win, now);
+    if (latePhase === 'POST_KICKOFF' && Array.isArray(rawConfirmedWaitlistEmails) && rawConfirmedWaitlistEmails.length > 0) {
+      return err_('POST_KICKOFF', 'Match has already started. Only cancellations may be recorded.');
+    }
+
+    const droppedSet = {};
+    const droppedList = [];
+    (Array.isArray(rawDroppedEmails) ? rawDroppedEmails : []).forEach(function (em) {
+      const norm = normalizeEmail(em);
+      if (isValidEmail(norm) && !droppedSet[norm]) {
+        droppedSet[norm] = true;
+        droppedList.push(norm);
+      }
+    });
+
+    const confirmedSet = {};
+    const confirmedEmailList = [];
+    (Array.isArray(rawConfirmedWaitlistEmails) ? rawConfirmedWaitlistEmails : []).forEach(function (em) {
+      const norm = normalizeEmail(em);
+      if (isValidEmail(norm) && !confirmedSet[norm]) {
+        confirmedSet[norm] = true;
+        confirmedEmailList.push(norm);
+      }
+    });
+
+    if (!droppedList.length && !confirmedEmailList.length) {
+      return err_('INVALID_INPUT', 'Select at least one player to drop or one waitlist volunteer to sub in.');
+    }
+
+    const regs = readRegistrations_(ss);
+    const cycleRows = regs.rows.filter(function (r) {
+      return r.v.Cycle_Key === item.win.cycleKey && r.v.Session_Code === item.rule.sessionCode;
+    });
+
+    const activeBefore = cycleRows
+      .filter(function (r) { return r.v.Status === 'ACTIVE'; })
+      .map(toPlayerObj_)
+      .sort(comparePlayerFirst_);
+    const waitlistBefore = cycleRows
+      .filter(function (r) { return r.v.Status === 'WAITLIST'; })
+      .map(toPlayerObj_)
+      .sort(comparePlayerWaitlist_);
+
+    const rawManual = readManualTeams_(ss, item.win.cycleKey, item.rule.sessionCode);
+    const frozenTeams = getCurrentFrozenTeams_(rawManual, activeBefore, waitlistBefore, item.rule, item.win, now);
+    if (!frozenTeams || !frozenTeams.length) {
+      return err_('NO_TEAMS', 'No existing team split found to update in place.');
+    }
+
+    // Preserve FIFO order for selected waitlist volunteers
+    const waitlistOrderByEmail = {};
+    waitlistBefore.forEach(function (w, idx) {
+      waitlistOrderByEmail[w.email] = idx + 1;
+    });
+    const confirmedPlayers = waitlistBefore
+      .filter(function (w) { return Boolean(confirmedSet[w.email]); })
+      .map(function (w) {
+        return Object.assign({}, w, { waitlistOrder: waitlistOrderByEmail[w.email] });
+      });
+
+    const replacementResult = assignLateReplacements(frozenTeams, droppedList, confirmedPlayers);
+    const nowDate = new Date(now);
+
+    // Apply cancellations
+    cycleRows.forEach(function (r) {
+      if (droppedSet[r.v.Email] && r.v.Status === 'ACTIVE') {
+        updateRegRow_(regs, r, {
+          Status: 'CANCELLED',
+          Queue_Entered_At: '',
+          Updated_At: nowDate,
+        }, true);
+      }
+    });
+
+    // Promote only the placed waitlist volunteers
+    const placedEmailSet = {};
+    replacementResult.replacements.forEach(function (rep) {
+      if (rep.addedEmail) placedEmailSet[rep.addedEmail] = true;
+    });
+    cycleRows.forEach(function (r) {
+      if (placedEmailSet[r.v.Email] && r.v.Status === 'WAITLIST') {
+        updateRegRow_(regs, r, {
+          Status: 'ACTIVE',
+          Queue_Entered_At: '',
+          Updated_At: nowDate,
+        }, true);
+      }
+    });
+
+    flushRegistrationsBatch_(regs);
+
+    // Save frozen updated teams to Manual_Teams (authoritative) and refresh All_Players/Auto_Teams
+    writeBoardManualColumn_(ss, item.win.cycleKey, item.rule.sessionCode, serializeTeamsToManualText_(replacementResult.teams));
+
+    const finalActive = cycleRows
+      .filter(function (r) { return r.v.Status === 'ACTIVE'; })
+      .map(toPlayerObj_)
+      .sort(comparePlayerFirst_);
+    const finalWaitlist = cycleRows
+      .filter(function (r) { return r.v.Status === 'WAITLIST'; })
+      .map(toPlayerObj_)
+      .sort(comparePlayerWaitlist_);
+    const autoAfter = evaluateAutoTeams(finalActive, finalWaitlist, item.rule, item.win, now);
+    writeBoardAutoColumns_(
+      ss,
+      item.win.cycleKey,
+      item.rule.sessionCode,
+      formatAllPlayersText_(finalActive, finalWaitlist),
+      formatAutoTeamsText_(autoAfter)
+    );
+    flushSafely_();
+
+    const adminOut = buildAdminDataInternal_(ss, item.rule.sessionCode, now);
+    adminOut.lateReplaceResult = replacementResult;
+    return adminOut;
+  } catch (e) {
+    logError_('adminLateCancelReplace', 'SERVER_ERROR', sessionCode, '', e);
+    return err_('SERVER_ERROR', (e && e.message) || 'Failed to apply late-cancellation replacements.');
   } finally {
     lock.releaseLock();
   }
@@ -1729,6 +1923,318 @@ function formatAutoTeamsText_(auto) {
 }
 
 // ============================================================================
+// LATE CANCELLATION & FROZEN-ROSTER IN-PLACE REPLACEMENT (TDD V1.6.8)
+// ============================================================================
+
+/**
+ * Classifies the current moment relative to the automatic waitlist-pull deadline (Close_Rule, 1h before kickoff):
+ *   NORMAL            — Sign-up OPEN (automatic FIFO waitlist promotion active)
+ *   LATE_CANCELLATION — Sign-up CLOSED, before kickoff (auto-pull stopped; spot released for WhatsApp group self-claim)
+ *   POST_KICKOFF      — At or after kickoff (record cancellations only)
+ */
+function getLateCancellationPhase(win, nowMs) {
+  if (!win || !win.ok) return 'NORMAL';
+  if (win.state === 'OPEN') return 'NORMAL';
+  if (nowMs >= win.tEvent) return 'POST_KICKOFF';
+  return 'LATE_CANCELLATION';
+}
+
+function scoreTeamState_(teams) {
+  const K = teams.length;
+  if (!K) return 0;
+  let minSize = Infinity;
+  let maxSize = -Infinity;
+  let minSkill = Infinity;
+  let maxSkill = -Infinity;
+  let totalSkill = 0;
+  let missingGkTeams = 0;
+  let posAgePenalty = 0;
+  const skillTotals = [];
+
+  for (let i = 0; i < K; i++) {
+    const players = teams[i].players || [];
+    const sz = players.length;
+    if (sz < minSize) minSize = sz;
+    if (sz > maxSize) maxSize = sz;
+
+    let sk = 0;
+    let gkCount = 0;
+    const posCounts = {};
+    const ageCounts = {};
+    for (let j = 0; j < players.length; j++) {
+      const p = players[j];
+      sk += Number(p.skill) || 0;
+      if (isGoalkeeper_(p)) gkCount++;
+      const pos = primaryPos_(p);
+      if (pos && pos !== 'ANY_FLEXIBLE') {
+        posCounts[pos] = (posCounts[pos] || 0) + 1;
+      }
+      if (p.ageGroup) {
+        ageCounts[p.ageGroup] = (ageCounts[p.ageGroup] || 0) + 1;
+      }
+    }
+    if (gkCount === 0) missingGkTeams++;
+    if (sk < minSkill) minSkill = sk;
+    if (sk > maxSkill) maxSkill = sk;
+    totalSkill += sk;
+    skillTotals.push(sk);
+
+    Object.keys(posCounts).forEach(function (k) { posAgePenalty += posCounts[k] * posCounts[k]; });
+    Object.keys(ageCounts).forEach(function (k) { posAgePenalty += ageCounts[k] * ageCounts[k]; });
+  }
+
+  const meanSkill = totalSkill / K;
+  let varianceSum = 0;
+  for (let i = 0; i < K; i++) {
+    const d = skillTotals[i] - meanSkill;
+    varianceSum += d * d;
+  }
+
+  const sizeSpread = maxSize - minSize;
+  const skillSpread = maxSkill - minSkill;
+  return sizeSpread * 1e6 + missingGkTeams * 1e4 + skillSpread * 100 + varianceSum * 10 + posAgePenalty;
+}
+
+/**
+ * Frozen-Roster In-Place Slot Replacement (Single or Batch, 2 or 4 Teams).
+ * Removes droppedEmails from currentTeams without moving any remaining players,
+ * then assigns confirmedWaitlisters into vacated/short slots to minimize team imbalance
+ * (Headcount -> Goalkeeper coverage -> Skill spread/variance -> Position & Age balance).
+ */
+function assignLateReplacements(currentTeams, droppedEmails, confirmedWaitlisters) {
+  const dropSet = {};
+  (droppedEmails || []).forEach(function (em) {
+    const norm = normalizeEmail(em);
+    if (norm) dropSet[norm] = true;
+  });
+
+  const droppedByTeam = [];
+  const baseTeams = (currentTeams || []).map(function (t, idx) {
+    const kept = [];
+    const removed = [];
+    (t.players || []).forEach(function (p) {
+      const em = normalizeEmail(p.email);
+      if (dropSet[em]) {
+        removed.push(p);
+      } else {
+        kept.push(p);
+      }
+    });
+    droppedByTeam.push(removed);
+    return { name: t.name || ('Team ' + String.fromCharCode(65 + idx)), players: kept };
+  });
+
+  const K = baseTeams.length;
+  const vacantSlots = [];
+  for (let t = 0; t < K; t++) {
+    droppedByTeam[t].forEach(function (dp) {
+      vacantSlots.push({ teamIdx: t, droppedPlayer: dp });
+    });
+  }
+
+  const incoming = (confirmedWaitlisters || []).slice();
+  // If more confirmed waitlisters than newly dropped slots (e.g., two-step drop then place),
+  // infer open slots on teams that are currently shorter than the largest team.
+  if (incoming.length > vacantSlots.length && K > 0) {
+    const maxLen = baseTeams.reduce(function (m, t) { return Math.max(m, t.players.length); }, 0);
+    for (let t = 0; t < K; t++) {
+      const deficit = maxLen - baseTeams[t].players.length;
+      const alreadyCounted = vacantSlots.filter(function (s) { return s.teamIdx === t; }).length;
+      for (let d = alreadyCounted; d < deficit; d++) {
+        vacantSlots.push({ teamIdx: t, droppedPlayer: null });
+      }
+    }
+  }
+
+  const workingTeams = baseTeams.map(function (t) {
+    return { name: t.name, players: t.players.slice() };
+  });
+  const replacements = [];
+
+  if (incoming.length > 0 && K > 0) {
+    // Determine exact target slot list of length incoming.length
+    const canPermute = incoming.length <= 6 && vacantSlots.length >= incoming.length && vacantSlots.length <= 6;
+    if (canPermute) {
+      // Choose exact best assignment of incoming[0..m-1] to distinct slots in vacantSlots
+      let bestScore = Infinity;
+      let bestChoice = null;
+      const used = new Array(vacantSlots.length).fill(false);
+      const currentChoice = new Array(incoming.length);
+
+      const dfs = function (idx) {
+        if (idx === incoming.length) {
+          const candidate = baseTeams.map(function (t) {
+            return { name: t.name, players: t.players.slice() };
+          });
+          for (let i = 0; i < incoming.length; i++) {
+            const slot = vacantSlots[currentChoice[i]];
+            candidate[slot.teamIdx].players.push(incoming[i]);
+          }
+          const sc = scoreTeamState_(candidate);
+          if (sc < bestScore) {
+            bestScore = sc;
+            bestChoice = currentChoice.slice();
+          }
+          return;
+        }
+        for (let s = 0; s < vacantSlots.length; s++) {
+          if (used[s]) continue;
+          used[s] = true;
+          currentChoice[idx] = s;
+          dfs(idx + 1);
+          used[s] = false;
+        }
+      };
+      dfs(0);
+
+      if (bestChoice) {
+        for (let i = 0; i < incoming.length; i++) {
+          const slot = vacantSlots[bestChoice[i]];
+          const w = incoming[i];
+          workingTeams[slot.teamIdx].players.push(w);
+          replacements.push({
+            teamName: workingTeams[slot.teamIdx].name,
+            droppedName: slot.droppedPlayer ? slot.droppedPlayer.name : '',
+            droppedEmail: slot.droppedPlayer ? slot.droppedPlayer.email : '',
+            addedName: w.name,
+            addedEmail: w.email,
+            waitlistOrder: w.waitlistOrder || (i + 1),
+          });
+        }
+      }
+    } else {
+      // Greedy fallback for large batches or when adding beyond explicit vacantSlots
+      const remainingSlots = vacantSlots.slice();
+      const orderedIncoming = incoming.slice().sort(function (a, b) {
+        const gDiff = (isGoalkeeper_(b) ? 1 : 0) - (isGoalkeeper_(a) ? 1 : 0);
+        if (gDiff !== 0) return gDiff;
+        return (Number(b.skill) || 0) - (Number(a.skill) || 0);
+      });
+      orderedIncoming.forEach(function (w, idx) {
+        let bestSlotPos = -1;
+        let bestTeamIdx = 0;
+        let bestSc = Infinity;
+
+        if (remainingSlots.length > 0) {
+          for (let s = 0; s < remainingSlots.length; s++) {
+            const tIdx = remainingSlots[s].teamIdx;
+            workingTeams[tIdx].players.push(w);
+            const sc = scoreTeamState_(workingTeams);
+            workingTeams[tIdx].players.pop();
+            if (sc < bestSc) {
+              bestSc = sc;
+              bestSlotPos = s;
+              bestTeamIdx = tIdx;
+            }
+          }
+          const chosen = remainingSlots.splice(bestSlotPos, 1)[0];
+          workingTeams[bestTeamIdx].players.push(w);
+          replacements.push({
+            teamName: workingTeams[bestTeamIdx].name,
+            droppedName: chosen.droppedPlayer ? chosen.droppedPlayer.name : '',
+            droppedEmail: chosen.droppedPlayer ? chosen.droppedPlayer.email : '',
+            addedName: w.name,
+            addedEmail: w.email,
+            waitlistOrder: w.waitlistOrder || (idx + 1),
+          });
+        } else {
+          for (let t = 0; t < K; t++) {
+            workingTeams[t].players.push(w);
+            const sc = scoreTeamState_(workingTeams);
+            workingTeams[t].players.pop();
+            if (sc < bestSc) {
+              bestSc = sc;
+              bestTeamIdx = t;
+            }
+          }
+          workingTeams[bestTeamIdx].players.push(w);
+          replacements.push({
+            teamName: workingTeams[bestTeamIdx].name,
+            droppedName: '',
+            droppedEmail: '',
+            addedName: w.name,
+            addedEmail: w.email,
+            waitlistOrder: w.waitlistOrder || (idx + 1),
+          });
+        }
+      });
+    }
+  }
+
+  const finalTeams = workingTeams.map(function (t) {
+    const skillTotal = t.players.reduce(function (s, p) { return s + (Number(p.skill) || 0); }, 0);
+    return {
+      name: t.name,
+      count: t.players.length,
+      skillTotal: skillTotal,
+      players: t.players,
+    };
+  });
+
+  const parts = [];
+  replacements.forEach(function (r) {
+    const wlTag = r.waitlistOrder ? ' (WL #' + r.waitlistOrder + ')' : '';
+    if (r.droppedName) {
+      parts.push(r.teamName + ': ' + r.droppedName + ' → ' + r.addedName + wlTag);
+    } else {
+      parts.push(r.teamName + ': + ' + r.addedName + wlTag);
+    }
+  });
+  const unfilledSlots = Math.max(0, vacantSlots.length - replacements.length);
+  if (!parts.length && droppedEmails && droppedEmails.length) {
+    parts.push('Removed ' + droppedEmails.length + ' dropout(s); ' + unfilledSlots + ' open slot(s) awaiting waitlist confirmation.');
+  }
+
+  return {
+    teams: finalTeams,
+    replacements: replacements,
+    unfilledSlots: unfilledSlots,
+    movedExistingPlayers: 0,
+    summaryText: 'Final-hour updates (existing teams unchanged): ' + parts.join(' | '),
+  };
+}
+
+function serializeTeamsToManualText_(teams) {
+  const blocks = [];
+  (teams || []).forEach(function (t) {
+    const lines = [t.name + ':'];
+    (t.players || []).forEach(function (p) {
+      lines.push(p.name + ' | ' + p.email);
+    });
+    blocks.push(lines.join('\n'));
+  });
+  return blocks.join('\n\n');
+}
+
+function getCurrentFrozenTeams_(rawManualText, activePlayers, waitlistPlayers, rule, win, nowMs) {
+  const auto = evaluateAutoTeams(activePlayers, waitlistPlayers, rule, win, nowMs);
+  const expectedCount = auto.status === 'GROUPED' ? auto.teamCount : (rule.defaultTeamCount === 4 ? 4 : 2);
+  const manual = validateManualTeams(rawManualText, activePlayers, expectedCount);
+  if (manual.status === 'VALID' && manual.teams && manual.teams.length) {
+    return manual.teams;
+  }
+  if (auto.status === 'GROUPED' && auto.teams && auto.teams.length) {
+    return auto.teams;
+  }
+  return [];
+}
+
+function writeBoardManualColumn_(ss, cycleKey, sessionCode, manualText) {
+  const sheet = ss.getSheetByName(APP.SHEETS.BOARD);
+  if (!sheet) return;
+  const map = headerMap_(sheet);
+  if (!map.Cycle_Key || !map.Session_Code || !map.Manual_Teams) return;
+  let row = findBoardRow_(sheet, map, cycleKey, sessionCode);
+  if (row === -1) {
+    row = Math.max(sheet.getLastRow() + 1, 2);
+    sheet.getRange(row, map.Cycle_Key).setValue(cycleKey);
+    sheet.getRange(row, map.Session_Code).setValue(sessionCode);
+  }
+  const cleaned = String(manualText == null ? '' : manualText).replace(/\r\n/g, '\n').trim();
+  sheet.getRange(row, map.Manual_Teams).setValue(cleaned);
+}
+
+// ============================================================================
 // SCHEDULE & CYCLE ENGINE (§5, DST-safe America/Toronto + Ad-Hoc Sessions)
 // ============================================================================
 
@@ -1989,6 +2495,8 @@ function toPlayerObj_(r) {
     email: r.v.Email,
     name: String(r.v.Preferred_Name || '').trim() || 'Player',
     skill: Number(r.v.Skill_Level) || 0,
+    position: String(r.v.Preferred_Position || '').trim(),
+    ageGroup: String(r.v.Age_Group || '').trim(),
     firstMs: toEpochMs_(r.v.First_Submitted_At),
     queueMs: toEpochMs_(r.v.Queue_Entered_At),
   };
@@ -2524,5 +3032,8 @@ if (typeof module !== 'undefined' && module.exports) {
     adminChangePin,
     adminDropPlayer,
     adminUpdateSkillAudit,
+    getLateCancellationPhase,
+    assignLateReplacements,
+    adminLateCancelReplace,
   };
 }

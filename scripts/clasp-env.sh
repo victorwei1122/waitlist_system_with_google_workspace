@@ -68,3 +68,21 @@ case "$ACTION" in
     exit 1
     ;;
 esac
+
+if [[ "$ACTION" == "push" || "$ACTION" == "deploy" ]]; then
+  PROFILE_SCRIPT_ID=$(node -e "
+    const fs = require('fs');
+    const p = 'config/env/${ENV_NAME}.json';
+    if (!fs.existsSync(p)) process.exit(0);
+    const cfg = JSON.parse(fs.readFileSync(p, 'utf8'));
+    const id = String(cfg.profileScriptId || '').trim();
+    if (id && !id.startsWith('REPLACE_WITH_')) process.stdout.write(id);
+  ")
+  if [[ -n "$PROFILE_SCRIPT_ID" ]]; then
+    echo "Pushing src/profile-master/ to ${ENV_NAME} Profile Script (${PROFILE_SCRIPT_ID})..."
+    printf '{"scriptId":"%s","rootDir":"src/profile-master"}\n' "$PROFILE_SCRIPT_ID" > .clasp.json
+    $CLASP_CMD push -f
+  else
+    echo "Skipping ProfileMaster.gs push for ${ENV_NAME} (profileScriptId not set in config/env/${ENV_NAME}.json)."
+  fi
+fi

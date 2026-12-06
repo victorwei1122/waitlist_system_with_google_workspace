@@ -11,7 +11,8 @@ A zero-cost, mobile-first weekly soccer registration, FIFO waitlist, and skill-b
 | **[`docs/LINKS_AND_SYSTEM_GUIDE.md`](docs/LINKS_AND_SYSTEM_GUIDE.md)** | Master index of live player-facing URLs (`PROD`), non-prod URLs (`DEV`/`QA`/`UAT`), and operational rules. |
 | **[`docs/ENVIRONMENTS.md`](docs/ENVIRONMENTS.md)** | Multi-environment (`dev`, `qa`, `uat`, `prod`) setup, `clasp` workflow, and deployment guide. |
 | **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** | High-level visual system architecture (GitHub-native Mermaid diagrams: topology, weekly state machine, transaction sequence, Snake Draft flow, and ER data model). |
-| **[`docs/TDD_V1.6.7.md`](docs/TDD_V1.6.7.md)** | Complete Technical Design Document (V1.6.7 baseline: requirements, business rules, concurrency, user cases, and acceptance criteria AT-01–AT-44). |
+| **[`docs/TDD_V1.6.8.md`](docs/TDD_V1.6.8.md)** | Current Technical Design Document (**V1.6.8**: split Player/Admin Web App, GK-first balanced draft, concurrency hardening, 4-env CI/CD, and AT-01–AT-52). |
+| **[`docs/TDD_V1.6.7.md`](docs/TDD_V1.6.7.md)** | Archived V1.6.7 baseline Technical Design Document (AT-01–AT-44). |
 | **[`docs/SHEET_LAYOUT.md`](docs/SHEET_LAYOUT.md)** | Worksheet column schemas for `Player Database Master` and `MGSA Pickup Master`. |
 | **[`docs/QUICKSTART_GUIDE.md`](docs/QUICKSTART_GUIDE.md)** | Co-admin deployment and maintenance guide. |
 

@@ -1,6 +1,6 @@
 {
   "name": "mgsa-pickup-soccer",
-  "version": "1.6.7",
+  "version": "1.6.8",
   "private": true,
   "description": "MGSA Pickup Soccer registration & team split web app (Google Apps Script + Sheets)",
   "scripts": {
@@ -9,6 +9,7 @@
     "test:unit": "node --test tests/unit/*.test.js",
     "test:integration": "node --test tests/integration/*.test.js",
     "test:acceptance": "node --test tests/acceptance/*.test.js",
+    "test:e2e": "playwright test",
     "push:dev": "bash scripts/clasp-env.sh dev push",
     "push:qa": "bash scripts/clasp-env.sh qa push",
     "push:uat": "bash scripts/clasp-env.sh uat push",
@@ -17,5 +18,8 @@
     "deploy:qa": "bash scripts/clasp-env.sh qa deploy",
     "deploy:uat": "bash scripts/clasp-env.sh uat deploy",
     "deploy:prod": "bash scripts/clasp-env.sh prod deploy"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
   }
 }

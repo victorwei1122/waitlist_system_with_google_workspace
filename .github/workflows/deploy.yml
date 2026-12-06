@@ -5,8 +5,11 @@ on:
     branches: [main]
     paths:
       - "src/app/**"
+      - "src/profile-master/**"
       - "config/clasp/**"
+      - "config/env/**"
       - "scripts/clasp-env.sh"
+      - "scripts/generate-env-config.js"
   workflow_dispatch:
     inputs:
       environment:
@@ -38,10 +41,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "22"
 
@@ -59,10 +62,10 @@ jobs:
       CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "22"
 

@@ -1,4 +1,6 @@
 .clasp.json
 src/app/EnvConfig.gs
 node_modules/
+test-results/
+playwright-report/
 .DS_Store

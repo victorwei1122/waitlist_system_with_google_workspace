@@ -3,9 +3,12 @@
 !EnvConfig.gs
 !Index.html
 !Admin.html
+!ProfileMaster.gs
 !appsscript.json
 !src/app/Code.gs
 !src/app/EnvConfig.gs
 !src/app/Index.html
 !src/app/Admin.html
 !src/app/appsscript.json
+!src/profile-master/ProfileMaster.gs
+!src/profile-master/appsscript.json
