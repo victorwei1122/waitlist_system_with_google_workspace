@@ -1,13 +1,11 @@
 # T2 Execution Report
 
-- **Stage:** `T2` — Unit and Backend Integration Tests
+- **Stage:** `T2` — Unit (`L1`) and Backend Integration (`L2`) Tests
 - **Status Summary (Section 5.1 Three-Dimension Result):**
   - **Stage Execution Status:** `SUCCESS`
-  - **Test Outcome (`npm test`):** `PASS` (`14` suites, `28` tests, `28` passed, `0` failed, `0` skipped)
+  - **Test Outcome (`npm run test:unit`, `npm run test:integration`, `npm test`):** `PASS` (`15` suites, `31` tests, `31` passed, `0` failed, `0` skipped)
   - **Deliverable Validation:** `PASS`
 
-## 1. Work Performed
-1. Completed `T2_Input_Readiness_Check.md` and `T2_Execution_Plan.md`.
-2. Added safe CommonJS exports to `ProfileMaster.gs` and `Code.gs` and implemented `tests/unit/helpers_and_rules.test.js` (`L1`) and `tests/integration/profile_master_and_backend.test.js` (`L2`).
-3. Executed `npm test` (`28/28` passing) and captured actual Node.js V8 code coverage (`Code.gs`: `90.00%` lines, `ProfileMaster.gs`: `89.25%` lines, overall: `93.22%` lines).
-4. Produced all mandatory T2 deliverables and run manifest.
+## Summary
+- Implemented and verified all `11` `L1` Unit & `L2` Backend Integration cases (`7` unit + `4` integration, all `PASS`), raising V8 line coverage to **`90.00%`** on `src/app/Code.gs`, **`89.25%`** on `src/profile-master/ProfileMaster.gs`, and **`93.47%`** overall.
+- Full per-case breakdown and V8 coverage table are in [`T2_Test_Coverage_Report.md`](T2_Test_Coverage_Report.md), backed by raw logs in [`t2_verified_test_output.log`](runs/2026-12-05_2042_81dd3df/t2_verified_test_output.log) and [`t2_verified_coverage.log`](runs/2026-12-05_2042_81dd3df/t2_verified_coverage.log).
