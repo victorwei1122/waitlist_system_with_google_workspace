@@ -1,8 +1,8 @@
 # T0 Report Correction Summary (Reconciled — Review Round 2)
 
 - **Work Order:** T0 Final Reconciliation — Mandatory Corrections (`2026-12-05`)
-- **Repository Revision:** Branch `main`, base commit `3657d5ac6a91b1b431a3723caeeff1e16015a291` (`3657d5a`) + final reconciliation changes
-- **Execution Run:** `2026-12-05_2106_3657d5a` (`15` suites, `32` tests, `32` passed, `0` failed, `0` skipped)
+- **Repository Revision:** Branch `main`, parent commit `ec907f36b5b76f5f6f511e8bd8034d30e5f5b4fb` (`ec907f3`) + M-01..M-05 final remediation
+- **Execution Run:** `2026-12-05_2126_ec907f3` (`16` suites, `32` tests, `32` passed, `0` failed, `0` skipped)
 
 ---
 
@@ -11,7 +11,7 @@
 All `44` ATs report `Local Result` (`PASS`) and `Real Environment Result` (`NOT VERIFIED`) separately. Across Round 1 and Round 2:
 - **`9` ATs remain `Coverage Assessment: PARTIAL`** (`AT-08`, `AT-09`, `AT-12`, `AT-14`, `AT-33`, `AT-35`, `AT-36`, `AT-42`, `AT-44`) because material cloud/browser behaviors cannot be proven by local mocks or `node:vm`.
 - **`2` ATs (`AT-22`, `AT-23`) were upgraded from `PARTIAL` (Round 1) to `FULL` (Round 2)** after adding and passing the un-overridden `40`-player default threshold L3 workflow test (`tests/acceptance/at_gap_coverage.test.js:212-264`).
-- **Final Reconciled `Coverage Assessment` Counts:** **`35` `FULL`**, **`9` `PARTIAL`**, **`0` `NOT COVERED`** (`Real Environment Result: NOT VERIFIED` for all `44 / 44`).
+- **Final Reconciled `Coverage Assessment` Counts:** **`35` `FULL`**, **`9` `PARTIAL`**, **`0` `NOT COVERED`** (`Real Environment Result`: `40 NOT VERIFIED`, `4 N/A (Pure Logic/Schema)` [`AT-26`, `AT-27`, `AT-28`, `AT-43`], `0 PASS`, `0 FAIL`).
 
 | AT ID | Round 1 Assessment | Round 2 Reconciled Assessment | Evidence & Rationale |
 | :--- | :--- | :--- | :--- |
@@ -43,9 +43,9 @@ Identical to Section 4.2 of [`T0_Test_Coverage_Gap_Report.md`](T0_Test_Coverage_
 
 ---
 
-## 3. Reconciled V8 Coverage Explanation (`Task 5`)
+## 3. Reconciled V8 Coverage Explanation (`Task 5` / `M-03`)
 
-- **Application-Only (`--test-coverage-exclude="tests/**"`):** `(1,698 + 166) / (1,880 + 186) = 1,864 / 2,066 =` **`90.22%`** (`Code.gs`: `90.32%`, `ProfileMaster.gs`: `89.25%`; `Index.html` excluded because V8 only instruments `require()`d JS/GS files).
+- **Backend Apps Script (`.gs`) Line Coverage (`--test-coverage-exclude="tests/**"`):** `(1,698 + 166) / (1,880 + 186) = 1,864 / 2,066 =` **`90.22%`** (`Code.gs`: `90.32%`, `ProfileMaster.gs`: `89.25%`; `Index.html` [`1,273` lines] excluded because V8 CommonJS coverage does not instrument HTML templates). Not presented as overall application coverage.
 - **Unfiltered All-Loaded-Files (`src/` + `tests/`):** `(1,698 + 166 + 1,487) / 3,575 = 3,351 / 3,575 =` **`93.73%`** (prior 31-test run was `3,291 / 3,521 = 93.47%`), inflated because `tests/**` (`1,509` lines) execute at `98.54%`.
 
 ---

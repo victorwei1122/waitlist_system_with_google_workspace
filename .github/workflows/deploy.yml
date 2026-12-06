@@ -1,0 +1,86 @@
+name: Deploy Apps Script
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/app/**"
+      - "config/clasp/**"
+      - "scripts/clasp-env.sh"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        type: choice
+        default: dev
+        options:
+          - dev
+          - qa
+          - uat
+          - prod
+      action:
+        description: "clasp action (push = HEAD only, deploy = update Web App /exec)"
+        required: true
+        type: choice
+        default: deploy
+        options:
+          - deploy
+          - push
+
+concurrency:
+  group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'dev' }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Run Tests (L1–L3)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run deterministic test suite
+        run: npm test
+
+  deploy:
+    name: Deploy to ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'dev' }}
+    needs: test
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'dev' }}
+    env:
+      TARGET_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'dev' }}
+      TARGET_ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.action || 'deploy' }}
+      CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate CLASPRC_JSON secret
+        run: |
+          if [ -z "$CLASPRC_JSON" ]; then
+            echo "Missing GitHub secret CLASPRC_JSON. See docs/ENVIRONMENTS.md for setup." >&2
+            exit 1
+          fi
+
+      - name: Write clasp credentials
+        run: |
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          chmod 600 "$HOME/.clasprc.json"
+
+      - name: Push & Deploy via clasp
+        run: bash scripts/clasp-env.sh "$TARGET_ENV" "$TARGET_ACTION"
+
+      - name: Clean up credentials
+        if: always()
+        run: rm -f "$HOME/.clasprc.json" .clasp.json

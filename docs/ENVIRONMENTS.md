@@ -56,3 +56,16 @@ npm run push:qa       # Promote to qa
 npm run push:uat      # Promote to uat
 npm run push:prod     # Promote to prod
 ```
+
+---
+
+## 5. Automated GitHub Actions Deployments (`.github/workflows/deploy.yml`)
+
+- **Auto-Deploy to `dev`:** Pushing changes in `src/app/**`, `config/clasp/**`, or `scripts/clasp-env.sh` to `main` runs `npm test` and then deploys to **`dev`**.
+- **Manual Promotion (`qa`, `uat`, `prod`):** In GitHub **Actions -> Deploy Apps Script -> Run workflow**, choose `environment` (`dev` | `qa` | `uat` | `prod`) and `action` (`deploy` | `push`).
+- **In-Place `/exec` URL Updates:** `scripts/clasp-env.sh` extracts the deployment ID from `config/env/<env>.json` (`webAppUrl`) and passes `-i <deploymentId>` to `clasp deploy` so your existing `/exec` URLs stay intact.
+
+### One-Time GitHub Setup
+1. Log in to `clasp` locally (`npx @google/clasp login`), then copy the contents of `~/.clasprc.json`.
+2. In your GitHub repo -> **Settings -> Secrets and variables -> Actions -> New repository secret**, create **`CLASPRC_JSON`** with the contents of `~/.clasprc.json`.
+3. *(Recommended)* In **Settings -> Environments**, create environments `dev`, `qa`, `uat`, and `prod`, and enable **Required reviewers** on `prod` (and `uat`) so production deployments always require explicit human approval.

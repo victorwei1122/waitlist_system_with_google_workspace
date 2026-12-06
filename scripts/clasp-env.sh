@@ -39,7 +39,20 @@ case "$ACTION" in
     ;;
   deploy)
     $CLASP_CMD push -f
-    $CLASP_CMD deploy --description "${ENV_NAME} $(date +%Y-%m-%d_%H:%M)"
+    DEPLOYMENT_ID=$(node -e "
+      const fs = require('fs');
+      const p = 'config/env/${ENV_NAME}.json';
+      if (!fs.existsSync(p)) process.exit(0);
+      const cfg = JSON.parse(fs.readFileSync(p, 'utf8'));
+      if (cfg.deploymentId) { process.stdout.write(cfg.deploymentId); process.exit(0); }
+      const m = String(cfg.webAppUrl || '').match(/\/macros\/s\/([^/]+)\/exec/);
+      if (m) process.stdout.write(m[1]);
+    ")
+    if [[ -n "$DEPLOYMENT_ID" ]]; then
+      $CLASP_CMD deploy -i "$DEPLOYMENT_ID" --description "${ENV_NAME} $(date +%Y-%m-%d_%H:%M)"
+    else
+      $CLASP_CMD deploy --description "${ENV_NAME} $(date +%Y-%m-%d_%H:%M)"
+    fi
     ;;
   open)
     $CLASP_CMD open

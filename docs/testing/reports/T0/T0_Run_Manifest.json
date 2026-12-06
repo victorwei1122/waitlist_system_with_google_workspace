@@ -1,19 +1,19 @@
 {
   "project": "MGSA Pickup Soccer (waitlist_system_with_google_workspace)",
   "stage": "T0",
-  "run_id": "2026-12-05_2106_3657d5a",
+  "run_id": "2026-12-05_2126_ec907f3",
   "previous_run_ids": [
     "2026-12-05_1948_81dd3df",
     "2026-12-05_2025_81dd3df",
-    "2026-12-05_2057_81dd3df"
+    "2026-12-05_2057_81dd3df",
+    "2026-12-05_2106_3657d5a"
   ],
-  "authorization": "T0 Final Reconciliation — Mandatory Corrections (2026-12-05T21:04:56-05:00)",
-  "started_at": "2026-12-05T21:05:00-05:00",
-  "completed_at": "2026-12-05T21:08:00-05:00",
+  "authorization": "T0 Final Remediation — M-01 to M-05 (2026-12-05T21:23:48-05:00)",
+  "started_at": "2026-12-05T21:24:00-05:00",
+  "completed_at": "2026-12-05T21:28:00-05:00",
   "repository": "waitlist_system_with_google_workspace",
   "branch": "main",
-  "base_commit_sha": "3657d5ac6a91b1b431a3723caeeff1e16015a291",
-  "working_tree_note": "Built directly on commit 3657d5ac6a91b1b431a3723caeeff1e16015a291; commit and push required to publish to GitHub main.",
+  "base_commit_sha": "ec907f36b5b76f5f6f511e8bd8034d30e5f5b4fb",
   "overall_status_dimensions": {
     "local_test_execution_status": "PASS",
     "acceptance_test_coverage_status": "PARTIAL",
@@ -22,22 +22,26 @@
     "t0_stage_status": "SUCCESS"
   },
   "test_outcome_summary": {
-    "local_suites": 15,
+    "local_suites": 16,
     "local_total": 32,
     "local_passed": 32,
     "local_failed": 0,
     "local_skipped": 0,
-    "real_google_env_verified": 0,
-    "real_google_env_not_verified": 44
+    "real_google_env_pass": 0,
+    "real_google_env_fail": 0,
+    "real_google_env_not_verified": 40,
+    "real_google_env_not_applicable_pure_logic": 4
   },
-  "v8_coverage_summary": {
+  "backend_apps_script_gs_line_coverage": {
+    "metric_name": "Backend Apps Script (.gs) Line Coverage",
     "src_code_gs_lines": "1698/1880 (90.32%)",
     "src_profile_master_gs_lines": "166/186 (89.25%)",
-    "src_only_combined_lines": "1864/2066 (90.22%)",
-    "all_loaded_files_combined_lines": "3351/3575 (93.73%)",
-    "excluded_non_commonjs_files": [
-      "src/app/Index.html"
-    ]
+    "combined_backend_gs_lines": "1864/2066 (90.22%)",
+    "excluded_production_files": [
+      "src/app/Index.html",
+      "src/app/appsscript.json"
+    ],
+    "excluded_test_files": "tests/**"
   },
   "at_coverage_assessment_summary": {
     "total": 44,
@@ -51,44 +55,39 @@
       "cwd": "/Users/zihanwei/Desktop/projects/waitlist_system_with_google_workspace",
       "exit_code": 0,
       "runtime": "node v22.17.0 / npm 10.9.2",
-      "log_path": "docs/testing/reports/T0/runs/2026-12-05_2106_3657d5a/full_suite_output.log"
+      "log_path": "docs/testing/reports/T0/runs/2026-12-05_2126_ec907f3/full_suite_output.log"
     },
     {
-      "command": "node --test --test-name-pattern=\"default un-overridden Team_Count_Threshold=40\" tests/acceptance/at_gap_coverage.test.js",
+      "command": "node --test --test-name-pattern=\"L3 Acceptance — Team Threshold Workflow\" tests/acceptance/at_gap_coverage.test.js",
       "cwd": "/Users/zihanwei/Desktop/projects/waitlist_system_with_google_workspace",
       "exit_code": 0,
       "runtime": "node v22.17.0",
-      "log_path": "docs/testing/reports/T0/runs/2026-12-05_2106_3657d5a/threshold_40_workflow_output.log"
+      "log_path": "docs/testing/reports/T0/runs/2026-12-05_2126_ec907f3/threshold_40_workflow_output.log"
     },
     {
       "command": "node --test --experimental-test-coverage --test-coverage-exclude=\"tests/**\" tests/code.test.js tests/unit/*.test.js tests/integration/*.test.js tests/acceptance/*.test.js",
       "cwd": "/Users/zihanwei/Desktop/projects/waitlist_system_with_google_workspace",
       "exit_code": 0,
       "runtime": "node v22.17.0",
-      "log_path": "docs/testing/reports/T0/runs/2026-12-05_2106_3657d5a/coverage_src_only.log"
-    },
-    {
-      "command": "node --test --experimental-test-coverage tests/code.test.js tests/unit/*.test.js tests/integration/*.test.js tests/acceptance/*.test.js",
-      "cwd": "/Users/zihanwei/Desktop/projects/waitlist_system_with_google_workspace",
-      "exit_code": 0,
-      "runtime": "node v22.17.0",
-      "log_path": "docs/testing/reports/T0/runs/2026-12-05_2106_3657d5a/coverage_all_loaded.log"
+      "log_path": "docs/testing/reports/T0/runs/2026-12-05_2126_ec907f3/coverage_src_only.log"
     }
   ],
   "outputs": [
     "tests/acceptance/at_gap_coverage.test.js",
+    "docs/testing/reports/T0/T0_Risk_Register.md",
+    "docs/testing/reports/T0/T0_Recommended_Backlog.md",
     "docs/testing/reports/T0/T0_Test_Coverage_Gap_Report.md",
-    "docs/testing/reports/T0/T0_Report_Correction_Summary.md",
     "docs/testing/reports/T0/T0_AT_Traceability_Matrix.csv",
+    "docs/testing/reports/T0/T0_Report_Correction_Summary.md",
     "docs/testing/reports/T0/T0_Final_Reconciliation_Report.md",
+    "docs/testing/reports/T0/T0_Final_Remediation_Report.md",
     "docs/testing/reports/T0/T0_Project_Audit_Report.md",
     "docs/testing/reports/T0/T0_Execution_Report.md",
     "docs/testing/reports/T0/T0_Handoff_and_Decisions.md",
     "docs/testing/reports/T0/T0_Run_Manifest.json",
-    "docs/testing/reports/T0/runs/2026-12-05_2106_3657d5a/full_suite_output.log",
-    "docs/testing/reports/T0/runs/2026-12-05_2106_3657d5a/threshold_40_workflow_output.log",
-    "docs/testing/reports/T0/runs/2026-12-05_2106_3657d5a/coverage_src_only.log",
-    "docs/testing/reports/T0/runs/2026-12-05_2106_3657d5a/coverage_all_loaded.log"
+    "docs/testing/reports/T0/runs/2026-12-05_2126_ec907f3/full_suite_output.log",
+    "docs/testing/reports/T0/runs/2026-12-05_2126_ec907f3/threshold_40_workflow_output.log",
+    "docs/testing/reports/T0/runs/2026-12-05_2126_ec907f3/coverage_src_only.log"
   ],
   "next_stage_recommendation": null
 }

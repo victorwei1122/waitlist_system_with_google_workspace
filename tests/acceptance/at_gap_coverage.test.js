@@ -208,6 +208,14 @@ describe('L3 Acceptance — Manual_Teams Empty/Valid, Lock Timeout No-Write & Cy
     const regSheet = env.mainSs.getSheetByName('Registrations');
     assert.equal(regSheet.getLastRow(), 3); // header + cycle1 row + cycle2 row
   });
+});
+
+describe('L3 Acceptance — Team Threshold Workflow (AT-22, AT-23)', () => {
+  let env;
+
+  afterEach(() => {
+    if (env) env.teardown();
+  });
 
   it('AT-22 / AT-23: default un-overridden Team_Count_Threshold=40 (Players_Per_Team=12) switches 39->2 teams, 40->4 teams, 41->4 teams, and 40->39->2 teams', () => {
     env = createTestEnv(app, { profileCount: 45 });

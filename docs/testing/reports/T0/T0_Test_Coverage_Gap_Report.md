@@ -1,13 +1,12 @@
-# T0 Test Coverage & Gap Report (Reconciled — Review Round 2)
+# T0 Test Coverage & Gap Report (Final Remediated Baseline)
 
 - **Authoritative Baseline:** [`docs/TDD_V1.6.7.md`](../../../TDD_V1.6.7.md) (§23 `AT-01`–`AT-44`, §24 Traceability)
-- **Repository Revision:** Branch `main`, base commit `3657d5ac6a91b1b431a3723caeeff1e16015a291` (`3657d5a`) + final reconciliation changes in this commit
-- **Execution Evidence (`Run 2026-12-05_2106_3657d5a`):**
-  - Full Test Output (`32/32` `PASS`): [`runs/2026-12-05_2106_3657d5a/full_suite_output.log`](runs/2026-12-05_2106_3657d5a/full_suite_output.log)
-  - Default `40`-Player Workflow Output (`1/1` `PASS`): [`runs/2026-12-05_2106_3657d5a/threshold_40_workflow_output.log`](runs/2026-12-05_2106_3657d5a/threshold_40_workflow_output.log)
-  - V8 Coverage (`src/` only — `90.22%`): [`runs/2026-12-05_2106_3657d5a/coverage_src_only.log`](runs/2026-12-05_2106_3657d5a/coverage_src_only.log)
-  - V8 Coverage (all loaded files — `93.73%`): [`runs/2026-12-05_2106_3657d5a/coverage_all_loaded.log`](runs/2026-12-05_2106_3657d5a/coverage_all_loaded.log)
-  - Prior Historical Runs Preserved: `runs/2026-12-05_1948_81dd3df/` & `runs/2026-12-05_2025_81dd3df/`
+- **Base Repository Commit:** Branch `main`, parent commit `ec907f36b5b76f5f6f511e8bd8034d30e5f5b4fb` (`ec907f3`) + M-01..M-05 final remediation
+- **Execution Evidence (`Run 2026-12-05_2126_ec907f3`):**
+  - Full Test Output (`16` suites, `32/32` `PASS`): [`runs/2026-12-05_2126_ec907f3/full_suite_output.log`](runs/2026-12-05_2126_ec907f3/full_suite_output.log)
+  - Dedicated `AT-22`/`AT-23` Default `40`-Player Suite (`1/1` `PASS`): [`runs/2026-12-05_2126_ec907f3/threshold_40_workflow_output.log`](runs/2026-12-05_2126_ec907f3/threshold_40_workflow_output.log)
+  - Backend Apps Script (`.gs`) V8 Line Coverage (`90.22%`): [`runs/2026-12-05_2126_ec907f3/coverage_src_only.log`](runs/2026-12-05_2126_ec907f3/coverage_src_only.log)
+  - Prior Historical Runs Preserved: `runs/2026-12-05_1948_81dd3df/`, `runs/2026-12-05_2025_81dd3df/`, `runs/2026-12-05_2057_81dd3df/`, `runs/2026-12-05_2106_3657d5a/`
 
 ---
 
@@ -15,55 +14,51 @@
 
 | Dimension | Status | Summary & Scope |
 | :--- | :--- | :--- |
-| **1. Local Test Execution Status** | `PASS` | `npm test` executed `15` suites / `32` tests in Node.js `v22.17.0` (`32` passed, `0` failed, `0` skipped; `EXIT_CODE=0`). |
-| **2. Acceptance Test Coverage Status** | `PARTIAL` | Out of `44` TDD acceptance criteria (`AT-01`–`AT-44`): **`35` `FULL`** (local coverage complete for deterministic logic, including default `40`-player threshold), **`9` `PARTIAL`** (local mock/VM verified, while real cloud concurrency, ACLs, Form triggers, or real browser/`HtmlService` remain unverified), **`0` `NOT COVERED`**. |
-| **3. Real Google Environment Verification Status** | `NOT VERIFIED` | **`0 / 44`** acceptance tests have been executed against a live Google `DEV`/`QA` Apps Script deployment, live Google Sheets, live Google Forms, or a real browser. |
-| **4. Deliverable Completeness Status** | `COMPLETE` | `T0_Test_Coverage_Gap_Report.md`, `T0_Report_Correction_Summary.md`, `T0_AT_Traceability_Matrix.csv`, `T0_Run_Manifest.json`, and `T0_Final_Reconciliation_Report.md` are complete and mutually consistent. |
-| **5. T0 Stage Status** | `SUCCESS` | Audit and Round 2 reconciliations are complete and backed by reproducible execution evidence without altering `TDD_V1.6.7.md` or production business logic. |
+| **1. Local Test Execution Status** | `PASS` | `npm test` executed `16` suites / `32` tests in Node.js `v22.17.0` (`32` passed, `0` failed, `0` skipped; `EXIT_CODE=0`). |
+| **2. Acceptance Test Coverage Status** | `PARTIAL` | Out of `44` TDD acceptance criteria (`AT-01`–`AT-44`): **`35` `FULL`** (local coverage complete for deterministic logic, including default `40`-player threshold), **`9` `PARTIAL`** (local mock/`node:vm` verified, while real cloud concurrency, ACLs, Form triggers, or real browser/`HtmlService` remain unverified), **`0` `NOT COVERED`**. |
+| **3. Real Google Environment Verification Status** | `NOT VERIFIED` | **`0` `PASS`**, **`0` `FAIL`**, **`40` `NOT VERIFIED`** (require live Google `DEV`/`QA` execution in `Stage T4`), and **`4` `N/A (Pure Logic/Schema)`** (`AT-26`, `AT-27`, `AT-28`, `AT-43` — pure in-memory math/static schema with zero Google service calls). |
+| **4. Deliverable Completeness Status** | `COMPLETE` | All primary and secondary T0 deliverables (`T0_Test_Coverage_Gap_Report.md`, `T0_AT_Traceability_Matrix.csv`, `T0_Risk_Register.md`, `T0_Recommended_Backlog.md`, `T0_Project_Audit_Report.md`, `T0_Report_Correction_Summary.md`, `T0_Final_Reconciliation_Report.md`, `T0_Final_Remediation_Report.md`, `T0_Run_Manifest.json`) are reconciled. |
+| **5. T0 Stage Status** | `SUCCESS` | T0 assessment and M-01..M-05 remediations are complete and backed by reproducible execution evidence without modifying `TDD_V1.6.7.md` or production business logic. |
 
 ---
 
-## 2. Coverage Assessment Definitions (`Task 3`)
+## 2. Coverage Assessment & Real Environment Result Definitions
 
-**`Coverage Assessment`** measures the completeness of **local automated test coverage** against the requirement's behavioral specification in `TDD_V1.6.7.md`. **`Real Environment Result`** is tracked as a strictly separate dimension:
-
-- **`FULL`:** Executable local tests directly verify the complete deterministic behavioral contract and expected outcomes of the TDD requirement. **A local `FULL` assessment does NOT imply that the real Google environment has been verified.**
-- **`PARTIAL`:** Executable local tests verify a subset or mocked/`node:vm` approximation of the requirement, while a material behavioral aspect (such as concurrent `ScriptLock` contention, live Google Sheets Range Protection ACLs, real browser DOM + `HtmlService` RPC, or live Google Form `onFormSubmit` triggers) cannot be verified by local mocks.
-- **`NOT COVERED`:** No executable automated test verifies the requirement.
-
----
-
-## 3. Tool-Generated V8 Coverage Scope & Exact Calculation (`Task 5`)
-
-Node.js V8 coverage (`node v22.17.0`) computes `all files` line percentage as **`sum(covered_lines) / sum(total_lines)`** across every CommonJS file loaded in the run:
-
-1. **Application-Only Scope (`--test-coverage-exclude="tests/**"` — Recommended Metric):**
-   - Command: `node --test --experimental-test-coverage --test-coverage-exclude="tests/**" tests/code.test.js tests/unit/*.test.js tests/integration/*.test.js tests/acceptance/*.test.js` ([`coverage_src_only.log`](runs/2026-12-05_2106_3657d5a/coverage_src_only.log))
-   - Included files (`2,066` total lines):
-     - `src/app/Code.gs`: **`90.32%`** (`1,698 / 1,880` lines; `91.95%` functions)
-     - `src/profile-master/ProfileMaster.gs`: **`89.25%`** (`166 / 186` lines; `85.00%` functions)
-   - **Application-Only Combined Line Coverage:** `(1,698 + 166) / (1,880 + 186) = 1,864 / 2,066 =` **`90.22%`**.
-   - **Excluded from V8 instrumentation:** `src/app/Index.html` (`1,273` lines) is an HTML template whose `<script>` block is evaluated via `node:vm` rather than CommonJS `require()`, so V8 does not include `Index.html` in file coverage tables.
-2. **Why Unfiltered `"Combined: 93.47%"` (now `93.73%`) Was Higher Than Both `src/` Files:**
-   - Without `--test-coverage-exclude="tests/**"`, Node.js includes all `10` `tests/**` files (`1,509` lines across test suites, `gasMocks.js`, and `syntheticFixtures.js`, which execute at `94.53%`–`100.00%`).
-   - Unfiltered calculation (`3,575` lines): `(1,698 + 166 + 1,487) / 3,575 = 3,351 / 3,575 =` **`93.73%`** ([`coverage_all_loaded.log`](runs/2026-12-05_2106_3657d5a/coverage_all_loaded.log); prior `31`-test run was `3,291 / 3,521 = 93.47%`). Because test files inflate the unfiltered average, **`90.22%` (`src/` only)** is the authoritative application line coverage figure.
+- **`Coverage Assessment` (Local Scope):**
+  - **`FULL`:** Executable local tests directly verify the complete deterministic behavioral contract of the TDD requirement within local scope. **A local `FULL` assessment does NOT imply real Google environment verification.**
+  - **`PARTIAL`:** Local tests verify a subset or mocked/`node:vm` approximation, while a material behavioral aspect (concurrent `ScriptLock`, live Sheets ACLs, real browser/`HtmlService` DOM, or live Google Form `onFormSubmit` triggers) cannot be proven by local mocks.
+  - **`NOT COVERED`:** No executable automated test verifies the requirement.
+- **`Real Environment Result` (Google Cloud / Browser Scope):**
+  - **`NOT VERIFIED` (`40` ATs):** Requirement touches Google Sheets, Apps Script runtime (`ScriptLock`, `HtmlService`, `PropertiesService`, `Utilities.formatDate`), Google Forms, or browser UI and has not yet been executed in live Google `DEV`/`QA` (`Stage T4`). *(Note: `AT-40` retains `NOT VERIFIED` because `formatZonedEpoch` at `src/app/Code.gs:1791` branches to Google's `Utilities.formatDate` in Apps Script while falling back to `Intl.DateTimeFormat` in Node.js.)*
+  - **`N/A (Pure Logic/Schema)` (`4` ATs — `AT-26`, `AT-27`, `AT-28`, `AT-43`):** Pure deterministic in-memory sorting/arithmetic (`generateSnakeDraftTeams`) or static column-header array (`APP.REG_HEADERS`) with zero Google service dependencies.
 
 ---
 
-## 4. Technical Clarifications & Unresolved Verification Items (`Tasks 1, 2, 4, 6`)
+## 3. Backend Apps Script (`.gs`) Line Coverage (`M-03`)
 
-### 4.1 Resolved in Round 2: Default `40`-Player Threshold L3 Workflow (`AT-22`, `AT-23`)
-- `src/app/Code.gs:68-73` defaults `Team_Count_Threshold = 40` and `Players_Per_Team = 12` (matching `TDD_V1.6.7.md`). While `tests/code.test.js:286-287` intentionally overrides mocked `Schedule_Rules` to `14` (`Players_Per_Team = 6`) for compact testing, a dedicated un-overridden L3 test (`tests/acceptance/at_gap_coverage.test.js:212-264`) now verifies `39 -> 2 teams`, `40 -> 4 teams`, `41 -> 4 teams`, and `40 -> 39 -> 2 teams` (`PASS`), upgrading `AT-22` and `AT-23` local coverage from `PARTIAL` to **`FULL`**.
+- **Metric Name:** **`Backend Apps Script (.gs) Line Coverage`** *(partial-source coverage — NOT overall application coverage)*
+- **Exact Command:** `node --test --experimental-test-coverage --test-coverage-exclude="tests/**" tests/code.test.js tests/unit/*.test.js tests/integration/*.test.js tests/acceptance/*.test.js` ([`coverage_src_only.log`](runs/2026-12-05_2126_ec907f3/coverage_src_only.log))
+- **Source Scope & Calculation:**
+  - **Included (`src/**/*.gs` — `2,066` lines total):**
+    - `src/app/Code.gs`: **`90.32%`** (`1,698 / 1,880` covered lines; `91.95%` functions)
+    - `src/profile-master/ProfileMaster.gs`: **`89.25%`** (`166 / 186` covered lines; `85.00%` functions)
+    - **Combined Backend `.gs` Line Coverage:** `(1,698 + 166) / (1,880 + 186) =` **`1,864 / 2,066` lines (`90.22%`)**.
+  - **Excluded Production Files:**
+    - `src/app/Index.html` (`1,273` lines of HTML/CSS/client JS): Evaluated in `tests/acceptance/ui_and_protection.test.js` via `node:vm`, which V8 CommonJS file coverage does **not** instrument.
+    - `src/app/appsscript.json` (`15` lines): Declarative JSON manifest.
+  - **Excluded Non-Production Files:** All `tests/**` suites, mocks (`gasMocks.js`), and fixtures (`syntheticFixtures.js`) are excluded via `--test-coverage-exclude="tests/**"`.
 
-### 4.2 Unresolved Verification Items (Identical Across All T0 Documents)
+---
+
+## 4. Unresolved Verification Items (`UV-01` – `UV-05`)
 
 | Item ID | Unresolved Verification Item | Affected ATs | Current State | Planned Stage |
 | :--- | :--- | :--- | :--- | :--- |
-| **UV-01** | Live Google `ScriptLock` contention, concurrent Submit/Cancel serialization, and real `tryLock(10000)` timeout (`AT-14` only tests sequential calls; `AT-36` `Promise.all` only tests single-threaded microtask burst; `AT-35` uses boolean mock) | `AT-14`, `AT-35`, `AT-36` | `NOT VERIFIED` in real Google env (`PARTIAL` locally) | **Stage T4** (Google `DEV`/`QA` E2E) |
-| **UV-02** | Live Google Sheets `Range` protection creation on `Team_Board.Manual_Teams` and server-side ACL edit rejection for non-admin users (`AT-33` only verifies `MockSheet` recording and non-overwrite) | `AT-33` | `NOT VERIFIED` in real Google env (`PARTIAL` locally) | **Stage T4** (Google `DEV`/`QA` E2E) |
-| **UV-03** | Real browser DOM/CSS/disabled-control enforcement (Playwright) and live Google Apps Script `HtmlService` (`doGet` + async `google.script.run` RPC) across single and multiple anonymous sessions (`AT-12` & `AT-44` only run in `node:vm`) | `AT-12`, `AT-42`, `AT-44` | `NOT VERIFIED` in real Google env (`PARTIAL` locally) | **Stage T4** (Playwright + `DEV`/`QA` Web App) |
-| **UV-04** | Live anonymous Google Form submission (`Survey`) triggering installable `onFormSubmit` -> `ProfileMaster.gs` upsert in `Player Database Master` (`AT-08` & `AT-09` only run against `MockSheet`) | `AT-08`, `AT-09` | `NOT VERIFIED` in real Google env (`PARTIAL` locally) | **Stage T4** (Google `DEV`/`QA` E2E) |
-| **UV-05** | Default `40`-player threshold workflow (`39 -> 2`, `40 -> 4`, `41 -> 4`, `40 -> 39 -> 2`): **Local L3 workflow completed (`PASS`) in Round 2**; live Google `DEV`/`QA` execution remains unverified | `AT-22`, `AT-23` | Local L3 `PASS` (`FULL`); Real Google env `NOT VERIFIED` | **Stage T4** (Optional live `DEV`/`QA` scale check) |
+| **UV-01** | Live Google `ScriptLock` contention, concurrent Submit/Cancel serialization, and real `tryLock(10000)` timeout (`AT-14` tests sequential calls only; `AT-36` `Promise.all` tests single-threaded microtasks only; `AT-35` uses boolean stub) | `AT-14`, `AT-35`, `AT-36` | `NOT VERIFIED` in real Google env (`PARTIAL` locally) | **Stage T4** (Google `DEV`/`QA` E2E) |
+| **UV-02** | Live Google Sheets `Range` protection creation on `Team_Board.Manual_Teams` and server-side ACL edit rejection for non-admin users | `AT-33` | `NOT VERIFIED` in real Google env (`PARTIAL` locally) | **Stage T4** (Google `DEV`/`QA` E2E) |
+| **UV-03** | Real browser DOM/CSS/disabled-control enforcement (Playwright) and live Google Apps Script `HtmlService` (`doGet` + async `google.script.run` RPC) across single and multiple anonymous sessions (`AT-12` & `AT-44` run in `node:vm` only) | `AT-12`, `AT-42`, `AT-44` | `NOT VERIFIED` in real Google env (`PARTIAL` locally) | **Stage T4** (Playwright + `DEV`/`QA` Web App) |
+| **UV-04** | Live anonymous Google Form submission (`Survey`) triggering installable `onFormSubmit` -> `ProfileMaster.gs` upsert in `Player Database Master` | `AT-08`, `AT-09` | `NOT VERIFIED` in real Google env (`PARTIAL` locally) | **Stage T4** (Google `DEV`/`QA` E2E) |
+| **UV-05** | Default `40`-player threshold workflow (`39 -> 2`, `40 -> 4`, `41 -> 4`, `40 -> 39 -> 2`): **Local L3 workflow `PASS` (`FULL`)** in dedicated suite `L3 Acceptance — Team Threshold Workflow (AT-22, AT-23)`; live Google `DEV`/`QA` execution remains unverified | `AT-22`, `AT-23` | Local L3 `PASS` (`FULL`); Real Google env `NOT VERIFIED` | **Stage T4** (Optional live `DEV`/`QA` scale check) |
 
 ---
 
@@ -92,13 +87,13 @@ Node.js V8 coverage (`node v22.17.0`) computes `all files` line percentage as **
 | **AT-19** | `ACTIVE` cancellation with `WAITLIST` promotes earliest `WAITLIST` FIFO (§8, §23) | `tests/code.test.js` | Mock Integration | `PASS` | `NOT VERIFIED` | `FULL` | `code.test.js:316-319` & `:440-448` verify FIFO promotion and Phase-A excess priority | Verify in Google `DEV`/`QA` (`Stage T4`) |
 | **AT-20** | `WAITLIST` cancellation triggers no promotion (§8, §23) | `tests/acceptance/at_gap_coverage.test.js` | Mock Integration | `PASS` | `NOT VERIFIED` | `FULL` | `at_gap_coverage.test.js:103-107` cancels `player11` and asserts `player12` stays `'WAITLIST'` | Verify in Google `DEV`/`QA` (`Stage T4`) |
 | **AT-21** | Re-register `CANCELLED` player reuses existing record (§7, §8, §23) | `tests/acceptance/at_gap_coverage.test.js`; `tests/code.test.js` | Mock Integration | `PASS` | `NOT VERIFIED` | `FULL` | `at_gap_coverage.test.js:30-47` & `code.test.js:321-323` verify row reuse and `First_Submitted_At` preservation | Verify in Google `DEV`/`QA` (`Stage T4`) |
-| **AT-22** | Team count reaches default threshold (`40`) -> 4 teams (§8, §9, §23) | `tests/acceptance/at_gap_coverage.test.js`; `tests/unit/helpers_and_rules.test.js`; `tests/code.test.js` | Unit + Mock Integration (Default `40` & Override `14`) | `PASS` | `NOT VERIFIED` | `FULL` | `at_gap_coverage.test.js:212-252` verifies un-overridden `Schedule_Rules` (`40`, `12`): `39 -> 2` teams (`24` cap), `40 -> 4` teams (`48` cap), `41 -> 4` teams | **UV-05:** Optional live `DEV`/`QA` 40-player check (`Stage T4`) |
-| **AT-23** | Team count falls below default threshold (`40 -> 39`) -> 2 teams (§8, §9, §23) | `tests/acceptance/at_gap_coverage.test.js`; `tests/unit/helpers_and_rules.test.js`; `tests/code.test.js` | Unit + Mock Integration (Default `40->39` & Override `14->13`) | `PASS` | `NOT VERIFIED` | `FULL` | `at_gap_coverage.test.js:254-264` verifies un-overridden `41 -> 40` (`4` teams) and `40 -> 39` (`2` teams, `24` `ACTIVE`, `15` `WAITLIST`) | **UV-05:** Optional live `DEV`/`QA` check (`Stage T4`) |
+| **AT-22** | Team count reaches default threshold (`40`) -> 4 teams (§8, §9, §23) | `tests/acceptance/at_gap_coverage.test.js`; `tests/unit/helpers_and_rules.test.js`; `tests/code.test.js` | Unit + Mock Integration (Default `40` & Override `14`) | `PASS` | `NOT VERIFIED` | `FULL` | `at_gap_coverage.test.js:220-260` (`L3 Acceptance — Team Threshold Workflow (AT-22, AT-23)`) verifies un-overridden `40`: `39->2`, `40->4`, `41->4`; `threshold_40_workflow_output.log` | **UV-05:** Optional live `DEV`/`QA` 40-player check (`Stage T4`) |
+| **AT-23** | Team count falls below default threshold (`40 -> 39`) -> 2 teams (§8, §9, §23) | `tests/acceptance/at_gap_coverage.test.js`; `tests/unit/helpers_and_rules.test.js`; `tests/code.test.js` | Unit + Mock Integration (Default `40->39` & Override `14->13`) | `PASS` | `NOT VERIFIED` | `FULL` | `at_gap_coverage.test.js:262-272` (`L3 Acceptance — Team Threshold Workflow (AT-22, AT-23)`) verifies un-overridden `41->40` (`4` teams) and `40->39` (`2` teams) | **UV-05:** Optional live `DEV`/`QA` check (`Stage T4`) |
 | **AT-24** | Team capacity increase promotes `WAITLIST` FIFO (§8, §23) | `tests/acceptance/at_gap_coverage.test.js` | Mock Integration | `PASS` | `NOT VERIFIED` | `FULL` | `at_gap_coverage.test.js:109-114` increases `Players_Per_Team` `5 -> 6` + `rebuildTeams`; asserts `ACTIVE` | Verify in Google `DEV`/`QA` (`Stage T4`) |
 | **AT-25** | Team capacity decrease moves excess `ACTIVE` to `WAITLIST` (§8, §23) | `tests/acceptance/at_gap_coverage.test.js`; `tests/code.test.js` | Mock Integration | `PASS` | `NOT VERIFIED` | `FULL` | `at_gap_coverage.test.js:116-120` decreases `Players_Per_Team` `6 -> 5` + `rebuildTeams`; asserts `WAITLIST` | Verify in Google `DEV`/`QA` (`Stage T4`) |
-| **AT-26** | Snake draft, two teams follows `A, B, B, A` (§9, §23) | `tests/code.test.js` | Unit | `PASS` | `NOT VERIFIED` | `FULL` | `code.test.js:347-349` asserts `['P1','P4']` and `['P2','P3']` | Verify in Google `DEV`/`QA` (`Stage T4`) |
-| **AT-27** | Snake draft, four teams follows `A, B, C, D, D, C, B, A` (§9, §23) | `tests/code.test.js` | Unit | `PASS` | `NOT VERIFIED` | `FULL` | `code.test.js:351-355` asserts `['P1','P8']`, `['P2','P7']`, `['P3','P6']`, `['P4','P5']` | Verify in Google `DEV`/`QA` (`Stage T4`) |
-| **AT-28** | `Skill Total` equals sum of `ACTIVE` players' effective `Skill_Level` (§9, §23) | `tests/unit/helpers_and_rules.test.js`; `tests/acceptance/at_gap_coverage.test.js` | Unit + Mock Integration | `PASS` | `NOT VERIFIED` | `FULL` | `helpers_and_rules.test.js:91-93` (`5+5`) & `at_gap_coverage.test.js:122-129` (`15+15=30`) | Verify in Google `DEV`/`QA` (`Stage T4`) |
+| **AT-26** | Snake draft, two teams follows `A, B, B, A` (§9, §23) | `tests/code.test.js` | Unit | `PASS` | `N/A (Pure Logic/Schema)` | `FULL` | `code.test.js:347-349` asserts `['P1','P4']` and `['P2','P3']` on pure `generateSnakeDraftTeams()` | None (pure in-memory sorting/drafting function) |
+| **AT-27** | Snake draft, four teams follows `A, B, C, D, D, C, B, A` (§9, §23) | `tests/code.test.js` | Unit | `PASS` | `N/A (Pure Logic/Schema)` | `FULL` | `code.test.js:351-355` asserts `['P1','P8']`, `['P2','P7']`, `['P3','P6']`, `['P4','P5']` | None (pure in-memory sorting/drafting function) |
+| **AT-28** | `Skill Total` equals sum of `ACTIVE` players' effective `Skill_Level` (§9, §23) | `tests/unit/helpers_and_rules.test.js`; `tests/acceptance/at_gap_coverage.test.js` | Unit + Mock Integration | `PASS` | `N/A (Pure Logic/Schema)` | `FULL` | `helpers_and_rules.test.js:91-93` (`5+5`) & `at_gap_coverage.test.js:122-129` (`15+15=30`) | None (pure arithmetic sum over assigned players) |
 | **AT-29** | `Manual_Teams` empty reports not manually adjusted (§10, §23) | `tests/unit/helpers_and_rules.test.js`; `tests/acceptance/at_gap_coverage.test.js` | Unit + Mock Integration | `PASS` | `NOT VERIFIED` | `FULL` | `helpers_and_rules.test.js:103` & `at_gap_coverage.test.js:152` assert `status === 'EMPTY'` | Verify in Google `DEV`/`QA` (`Stage T4`) |
 | **AT-30** | Valid `Manual_Teams` displays complete roster and `Skill Totals` (§10, §23) | `tests/unit/helpers_and_rules.test.js`; `tests/acceptance/at_gap_coverage.test.js` | Unit + Mock Integration | `PASS` | `NOT VERIFIED` | `FULL` | `at_gap_coverage.test.js:173-179` asserts `status === 'VALID'`, `2` teams, `skillTotal === 15` | Verify in Google `DEV`/`QA` (`Stage T4`) |
 | **AT-31** | Invalid `Manual_Teams` displays warning and retains original content (§10, §23) | `tests/code.test.js`; `tests/unit/helpers_and_rules.test.js` | Unit + Mock Integration | `PASS` | `NOT VERIFIED` | `FULL` | `code.test.js:387-389` asserts `'NEEDS_REVIEW'` and exact original text retention | Verify in Google `DEV`/`QA` (`Stage T4`) |
@@ -110,8 +105,8 @@ Node.js V8 coverage (`node v22.17.0`) computes `all files` line percentage as **
 | **AT-37** | Submit after closing returns `REGISTRATION_CLOSED` (§5, §23) | `tests/code.test.js` | Mock Integration | `PASS` | `NOT VERIFIED` | `FULL` | `code.test.js:408` asserts `'REGISTRATION_CLOSED'` | Verify in Google `DEV`/`QA` (`Stage T4`) |
 | **AT-38** | Cancel after closing returns `REGISTRATION_CLOSED` (§5, §23) | `tests/code.test.js` | Mock Integration | `PASS` | `NOT VERIFIED` | `FULL` | `code.test.js:409` asserts `'REGISTRATION_CLOSED'` | Verify in Google `DEV`/`QA` (`Stage T4`) |
 | **AT-39** | Cycle change generates new `Cycle_Key` and retains historical records (§5, §23) | `tests/acceptance/at_gap_coverage.test.js` | Mock Integration | `PASS` | `NOT VERIFIED` | `FULL` | `at_gap_coverage.test.js:195-210` asserts `cycle1Key !== cycle2Key` and `getLastRow() === 3` | Verify in Google `DEV`/`QA` (`Stage T4`) |
-| **AT-40** | Toronto DST transition preserves schedule wall-clock times (§5, §23) | `tests/code.test.js`; `tests/unit/helpers_and_rules.test.js` | Unit | `PASS` | `NOT VERIFIED` | `FULL` | `code.test.js:236-242` (Spring) & `helpers_and_rules.test.js:58-74` (Fall) assert `07:30` | Verify in Google `DEV`/`QA` (`Stage T4`) |
+| **AT-40** | Toronto DST transition preserves schedule wall-clock times (§5, §23) | `tests/code.test.js`; `tests/unit/helpers_and_rules.test.js` | Unit | `PASS` | `NOT VERIFIED` | `FULL` | `code.test.js:236-242` (Spring) & `helpers_and_rules.test.js:58-74` (Fall) assert `07:30`; `Code.gs:1791` uses `Utilities.formatDate` in GAS | Verify `Utilities.formatDate` & `America/Toronto` manifest in Google `DEV`/`QA` (`Stage T4`) |
 | **AT-41** | Insufficient players at closing requires admin decision (`INSUFFICIENT_CLOSED`) (§8, §9, §22, §23) | `tests/unit/helpers_and_rules.test.js`; `tests/acceptance/at_gap_coverage.test.js` | Unit + Mock Integration | `PASS` | `NOT VERIFIED` | `FULL` | `at_gap_coverage.test.js:86-90` asserts `CLOSED` + 1 player -> `'INSUFFICIENT_CLOSED'` | Verify in Google `DEV`/`QA` (`Stage T4`) |
 | **AT-42** | Multiple visitors use same player Email with no ownership checks (§4, §19, §23) | `tests/acceptance/at_gap_coverage.test.js` | Mock Integration | `PASS` | `NOT VERIFIED` | `PARTIAL` | `at_gap_coverage.test.js:53-70` verifies zero caller checks in backend mocks | **UV-03:** Verify across two anonymous incognito browser contexts on `DEV`/`QA` (`Stage T4`) |
-| **AT-43** | Registration stores no operator or proxy fields (§7, §19, §23) | `tests/unit/helpers_and_rules.test.js`; `tests/acceptance/at_gap_coverage.test.js` | Unit + Mock Integration | `PASS` | `NOT VERIFIED` | `FULL` | `helpers_and_rules.test.js:25-30` & `at_gap_coverage.test.js:62-64` verify `REG_HEADERS` | Verify in Google `DEV`/`QA` (`Stage T4`) |
+| **AT-43** | Registration stores no operator or proxy fields (§7, §19, §23) | `tests/unit/helpers_and_rules.test.js`; `tests/acceptance/at_gap_coverage.test.js` | Unit + Mock Integration | `PASS` | `N/A (Pure Logic/Schema)` | `FULL` | `helpers_and_rules.test.js:25-30` & `at_gap_coverage.test.js:62-64` verify static `APP.REG_HEADERS` | None (static 12-column schema definition in `Code.gs:45-58`) |
 | **AT-44** | `CLOSED` page disables all registration controls (§5, §12, §23) | `tests/acceptance/ui_and_protection.test.js` | Local UI (`node:vm`) | `PASS` | `NOT VERIFIED` | `PARTIAL` | `ui_and_protection.test.js:94-113` asserts `disabled` in `node:vm` HTML string for `#email`, `Clear`, `Sign Up`, `Cancel Spot` | **UV-03:** Run Playwright real-browser check on deployed `DEV`/`QA` `HtmlService` page (`Stage T4`) |
