@@ -46,7 +46,7 @@ describe('L2/L3 Admin Console — PIN Auth, Manual Teams Editor & Schedule_Rules
 
     assert.equal(app.getEnvName_(), 'qa');
     assert.equal(app.getProfileSheetId_(), '115qXFj69qrKgzi1nRwQ8g0e_Hrl0jvSndX7-2GdwKJE');
-    assert.match(app.getProfileFormUrl_(), /13rncgC5S2sEsp-uoFfwuhPHokGHw2ghibcDlZgF7_bc/);
+    assert.match(app.getProfileFormUrl_(), /1FAIpQLSeQcr_RcHmpGxh7Vjolc1U4DAre5-jOGwDBMvKzBB9WqyPE4g/);
   });
 
   it('saves and clears Manual_Teams via adminSaveManualTeams while keeping auto-rebuild protection', () => {

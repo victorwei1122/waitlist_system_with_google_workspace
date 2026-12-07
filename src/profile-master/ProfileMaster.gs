@@ -69,11 +69,12 @@ function syncAllFormResponsesToProfiles() {
 /** Computes the deduplicated `Profiles` table in memory and writes in 1 batch `setValues`. */
 function syncAllFormResponsesToProfilesInternal_(ss) {
   const profilesSheet = ensureProfilesSheet_(ss);
-  const respSheet = ss.getSheetByName('Form Responses 1');
-  if (!respSheet || respSheet.getLastRow() < 2) return;
+  const respSheets = getFormResponseSheets_(ss);
+  if (!respSheets.length) return;
 
   const order = [];
   const byEmail = {};
+  const auditEvents = [];
 
   const pLast = profilesSheet.getLastRow();
   if (pLast >= 2) {
@@ -95,39 +96,48 @@ function syncAllFormResponsesToProfilesInternal_(ss) {
     });
   }
 
-  const rVals = respSheet.getRange(1, 1, respSheet.getLastRow(), respSheet.getLastColumn()).getValues();
-  const headers = rVals[0].map(function (h) { return String(h || '').trim().toLowerCase(); });
-  const findCol = function (pred) {
-    for (let i = 0; i < headers.length; i++) if (pred(headers[i])) return i;
-    return -1;
-  };
-  const cTs = findCol(function (h) { return h.indexOf('timestamp') !== -1; });
-  const cEmail = findCol(function (h) { return h.indexOf('email') !== -1; });
-  const cName = findCol(function (h) { return h.indexOf('preferred') !== -1 || h.indexOf('whatsapp') !== -1; });
-  const cAge = findCol(function (h) { return h.indexOf('age') !== -1; });
-  const cSkill = findCol(function (h) { return h.indexOf('skill') !== -1; });
-  const cPos = findCol(function (h) { return h.indexOf('position') !== -1; });
-  if (cEmail === -1) return;
+  respSheets.forEach(function (respSheet) {
+    if (!respSheet || respSheet.getLastRow() < 2) return;
+    const rVals = respSheet.getRange(1, 1, respSheet.getLastRow(), respSheet.getLastColumn()).getValues();
+    const headers = rVals[0].map(function (h) { return String(h || '').trim().toLowerCase(); });
+    const findCol = function (pred) {
+      for (let i = 0; i < headers.length; i++) if (pred(headers[i])) return i;
+      return -1;
+    };
+    const cTs = findCol(function (h) { return h.indexOf('timestamp') !== -1; });
+    const cEmail = findCol(function (h) { return h.indexOf('email') !== -1; });
+    const cName = findCol(function (h) { return h.indexOf('preferred') !== -1 || h.indexOf('whatsapp') !== -1; });
+    const cAge = findCol(function (h) { return h.indexOf('age') !== -1; });
+    const cSkill = findCol(function (h) { return h.indexOf('skill') !== -1; });
+    const cPos = findCol(function (h) { return h.indexOf('position') !== -1; });
+    if (cEmail === -1) return;
 
-  for (let r = 1; r < rVals.length; r++) {
-    const row = rVals[r];
-    const em = String(row[cEmail] || '').trim().toLowerCase();
-    if (!em) continue;
+    for (let r = 1; r < rVals.length; r++) {
+      const row = rVals[r];
+      const em = String(row[cEmail] || '').trim().toLowerCase();
+      if (!em) continue;
 
-    const name = cName !== -1 ? String(row[cName] || '').trim() : '';
-    const age = cAge !== -1 ? normalizeAgeEnum_(row[cAge]) : '';
-    const skillSelf = cSkill !== -1 ? Number(row[cSkill]) || '' : '';
-    const pos = cPos !== -1 ? normalizePosEnum_(row[cPos]) : '';
-    const ts = cTs !== -1 && row[cTs] ? row[cTs] : new Date();
+      const name = cName !== -1 ? String(row[cName] || '').trim() : '';
+      const age = cAge !== -1 ? normalizeAgeEnum_(row[cAge]) : '';
+      const skillSelf = cSkill !== -1 ? Number(row[cSkill]) || '' : '';
+      const pos = cPos !== -1 ? normalizePosEnum_(row[cPos]) : '';
+      const ts = cTs !== -1 && row[cTs] ? row[cTs] : new Date();
 
-    if (byEmail[em]) {
-      const cur = byEmail[em];
-      byEmail[em] = [cur[0] || Utilities.getUuid(), em, name || cur[2], age || cur[3], skillSelf || cur[4], cur[5], pos || cur[6], ts];
-    } else {
-      order.push(em);
-      byEmail[em] = [Utilities.getUuid(), em, name, age, skillSelf, '', pos, ts];
+      if (byEmail[em]) {
+        const cur = byEmail[em];
+        const nextRow = [cur[0] || Utilities.getUuid(), em, name || cur[2], age || cur[3], skillSelf || cur[4], cur[5], pos || cur[6], ts];
+        if (String(cur[2]) !== String(nextRow[2]) || String(cur[3]) !== String(nextRow[3]) || String(cur[4]) !== String(nextRow[4]) || String(cur[6]) !== String(nextRow[6])) {
+          auditEvents.push([new Date(), 'PROFILE_UPDATED', nextRow[0], em, nextRow[2], 'Updated from ' + (respSheet.getName ? respSheet.getName() : 'Form Responses')]);
+        }
+        byEmail[em] = nextRow;
+      } else {
+        const newId = Utilities.getUuid();
+        order.push(em);
+        byEmail[em] = [newId, em, name, age, skillSelf, '', pos, ts];
+        auditEvents.push([new Date(), 'PROFILE_CREATED', newId, em, name, 'Created from ' + (respSheet.getName ? respSheet.getName() : 'Form Responses')]);
+      }
     }
-  }
+  });
 
   const outRows = order.map(function (em) { return byEmail[em]; });
   if (pLast > outRows.length + 1) {
@@ -136,6 +146,42 @@ function syncAllFormResponsesToProfilesInternal_(ss) {
   if (outRows.length > 0) {
     profilesSheet.getRange(2, 1, outRows.length, PROFILE_HEADERS.length).setValues(outRows);
   }
+  if (auditEvents.length > 0) {
+    appendProfileAuditEvents_(ss, auditEvents);
+  }
+}
+
+function getFormResponseSheets_(ss) {
+  if (typeof ss.getSheets === 'function') {
+    const matched = ss.getSheets().filter(function (sh) {
+      return /^Form Responses/i.test(String(sh.getName ? sh.getName() : ''));
+    });
+    if (matched.length) {
+      matched.sort(function (a, b) {
+        const na = String(a.getName ? a.getName() : '');
+        const nb = String(b.getName ? b.getName() : '');
+        return na < nb ? -1 : na > nb ? 1 : 0;
+      });
+      return matched;
+    }
+  }
+  const fallback = ss.getSheetByName('Form Responses 1');
+  return fallback ? [fallback] : [];
+}
+
+function appendProfileAuditEvents_(ss, events) {
+  try {
+    const headers = ['Timestamp', 'Event_Type', 'Player_ID', 'Email', 'Preferred_Name', 'Details'];
+    let sheet = ss.getSheetByName('Profile_Audit_Log');
+    if (!sheet && typeof ss.insertSheet === 'function') {
+      sheet = ss.insertSheet('Profile_Audit_Log');
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+      sheet.setFrozenRows(1);
+    }
+    if (!sheet) return;
+    const startRow = Math.max(sheet.getLastRow() + 1, 2);
+    sheet.getRange(startRow, 1, events.length, headers.length).setValues(events);
+  } catch (_) {}
 }
 
 function ensureProfilesSheet_(ss) {

@@ -2,71 +2,118 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>MGSA Pickup Soccer</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <style>
     :root {
-      --bg: #f1f5f9;
+      --bs-font-sans-serif: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-display: "Barlow Condensed", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      --bg: #eef2f7;
+      --stadium-dark: #070f23;
+      --stadium-navy: #0e1d40;
+      --pitch-mint: #00e5a0;
+      --royal: #1d4ed8;
       --card: #ffffff;
-      --text: #0f172a;
+      --text: #0b132b;
       --text-soft: #334155;
       --muted: #64748b;
-      --border: #e2e8f0;
-      --green: #16a34a;
-      --green-dark: #15803d;
-      --green-soft: #dcfce7;
-      --green-tint: #f0fdf4;
+      --border: #dde4ee;
+      --green: #059669;
+      --green-dark: #047857;
+      --green-soft: #d1fae5;
+      --green-tint: #ecfdf5;
       --amber: #b45309;
       --amber-soft: #fef3c7;
       --red: #dc2626;
       --red-dark: #b91c1c;
       --red-soft: #fee2e2;
-      --blue: #2563eb;
+      --blue: #1d4ed8;
       --blue-soft: #eff6ff;
-      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
-      --shadow-md: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 4px 10px -4px rgba(15, 23, 42, 0.04);
-      --radius: 18px;
+      --shadow-sm: 0 2px 10px rgba(7, 15, 35, 0.06), 0 1px 3px rgba(7, 15, 35, 0.04);
+      --shadow-md: 0 18px 40px -12px rgba(7, 15, 35, 0.32), 0 6px 16px -6px rgba(7, 15, 35, 0.16);
+      --radius: 16px;
     }
 
     * { box-sizing: border-box; }
 
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background: var(--bg);
+      font-family: var(--bs-font-sans-serif);
+      background:
+        radial-gradient(900px 320px at 50% -80px, rgba(29, 78, 216, 0.14), transparent 70%),
+        var(--bg);
       color: var(--text);
       line-height: 1.5;
+      overflow-x: hidden;
       -webkit-font-smoothing: antialiased;
+      -webkit-text-size-adjust: 100%;
     }
+    button, a, input { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
     .wrap {
-      max-width: 680px;
+      max-width: 740px;
       margin: 0 auto;
-      padding: 16px 14px 56px;
+      padding: 14px 12px max(64px, env(safe-area-inset-bottom));
+    }
+
+    @media (max-width: 640px) {
+      .topbar { padding: 10px 12px; gap: 8px; }
+      .brand { font-size: 1.15rem; }
+      .hero-card { padding: 18px 16px; }
+      .hero-title { font-size: 1.55rem; }
+      .card { padding: 15px 14px; }
+      input, select, textarea, .email-input { font-size: 16px !important; min-height: 46px; }
+      .clear-btn, .btn { min-height: 46px; }
+      .action-grid { grid-template-columns: 1fr; }
     }
 
     .wrap.wide {
-      max-width: 880px;
+      max-width: 920px;
     }
 
-    /* Top Bar & View Tabs */
+    /* Broadcast Stadium Top Bar */
     .topbar {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 10px;
-      margin-bottom: 14px;
+      margin-bottom: 16px;
+      background: linear-gradient(90deg, var(--stadium-dark) 0%, var(--stadium-navy) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-bottom: 3px solid var(--pitch-mint);
+      border-radius: 14px;
+      padding: 11px 16px;
+      color: #ffffff;
+      box-shadow: 0 10px 26px -10px rgba(7, 15, 35, 0.45);
     }
 
     .brand {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
+      font-family: var(--font-display);
       font-weight: 800;
-      font-size: 1.08rem;
-      letter-spacing: -0.02em;
-      color: var(--text);
+      font-size: 1.32rem;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: #ffffff;
     }
+    .topbar .refresh-btn {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #f8fafc;
+    }
+    .topbar .refresh-btn:hover {
+      background: rgba(0, 229, 160, 0.2);
+      border-color: var(--pitch-mint);
+      color: #ffffff;
+    }
+    #lastUpdated { color: rgba(226, 232, 240, 0.78) !important; }
 
     .brand-ball {
       width: 32px;
@@ -141,12 +188,16 @@
       box-shadow: var(--shadow-sm);
     }
 
-    /* Hero Match Card */
+    /* Broadcast Matchday Hero Card (UCL / Premier League / FIFA style) */
     .hero-card {
-      background: linear-gradient(145deg, #0f172a 0%, #14532d 100%);
+      background:
+        radial-gradient(460px 220px at 92% 0%, rgba(0, 229, 160, 0.24), transparent 65%),
+        radial-gradient(500px 260px at 10% 100%, rgba(37, 99, 235, 0.35), transparent 70%),
+        linear-gradient(135deg, #070f23 0%, #0f214d 55%, #162e63 100%);
       color: #ffffff;
       border-radius: var(--radius);
-      padding: 20px 20px 18px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 22px 22px 20px;
       margin-bottom: 16px;
       box-shadow: var(--shadow-md);
       position: relative;
@@ -156,25 +207,27 @@
     .hero-top {
       display: flex;
       justify-content: space-between;
-      align-items: flex-start;
+      align-items: center;
       gap: 10px;
       margin-bottom: 10px;
     }
 
     .hero-eyebrow {
-      font-size: 0.72rem;
-      font-weight: 700;
+      font-size: 0.74rem;
+      font-weight: 800;
       text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: #86efac;
+      letter-spacing: 0.12em;
+      color: var(--pitch-mint);
     }
 
     .hero-title {
-      font-size: 1.42rem;
+      font-family: var(--font-display);
+      font-size: 1.85rem;
       font-weight: 800;
-      letter-spacing: -0.02em;
-      margin: 2px 0 12px;
-      line-height: 1.25;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+      margin: 2px 0 14px;
+      line-height: 1.1;
     }
 
     .hero-meta {
@@ -664,10 +717,11 @@
     <!-- 1. Match Hero Info -->
     <section id="s1"></section>
 
-    <!-- 2. Sign Up / Cancel -> 3. Live Roster at bottom -->
+    <!-- 2. Sign Up / Cancel -> 3. Live Roster -> 4. Team Split (shown once split exists) -->
     <div id="playerView">
       <section class="card" id="s3"></section>
       <section class="card" id="sRoster"></section>
+      <section class="card" id="sTeams" style="display:none;"></section>
     </div>
   </div>
 
@@ -762,6 +816,7 @@
       renderHero(d);
       renderRegistration(d);
       renderLiveRoster(d);
+      renderTeamSplit(d);
     }
 
     // 1. TOP HERO — Match Title, Event Time, Location & Optional Session Switcher
@@ -794,10 +849,13 @@
     // 2. MIDDLE (RIGHT UNDER TITLE) — Dummy-Proof Registration & Cancel Card
     function renderRegistration(d) {
       var m = d.sessionMeta, p = state.profile;
-      var closed = m.state === 'CLOSED';
+      var frozen = Boolean(m.isFrozen || m.rosterPhase === 'FROZEN');
+      var vacancyOpen = Boolean(m.rosterPhase === 'VACANCY_OPEN' && !frozen);
+      var closed = m.state === 'CLOSED' && !vacancyOpen;
       var pending = m.state === 'PENDING';
-      var open = m.state === 'OPEN';
-      var controlsUnavailable = !open || state.busy;
+      var open = m.state === 'OPEN' && !frozen;
+      var interactive = open || vacancyOpen;
+      var controlsUnavailable = !interactive || state.busy;
       var formUrl = d.profileFormUrl || '#';
 
       var html =
@@ -805,7 +863,16 @@
           '<h2 class="card-title"><span class="step-num">1</span> Sign Up or Cancel</h2>' +
         '</div>';
 
-      if (closed) {
+      if (frozen) {
+        html += '<div class="note n-red"><b>🔒 Registration Closed — Roster Frozen</b> — final teams are locked (' + esc(m.freezeDisplay || m.closeDisplay) + '). No further changes are allowed.</div>';
+      } else if (vacancyOpen) {
+        var vCount = Number(m.vacantSlots) || 0;
+        html += '<div class="note n-amber"><b>⚡ Finalized Teams — Vacancy Claiming Open</b> (freezes at <b>' + esc(m.freezeDisplay) + '</b>). ' +
+          (vCount > 0
+            ? '<b>' + vCount + ' open spot(s)</b> available for current Waiting List players (First-Come, First-Served).'
+            : 'All spots are currently filled. If a player cancels before freeze, Waiting List players can claim the spot here.') +
+        '</div>';
+      } else if (closed) {
         html += '<div class="note n-red"><b>Registration Closed</b> — deadline passed (' + esc(m.closeDisplay) + '). See the roster below.</div>';
       } else if (pending) {
         html += '<div class="note n-amber"><b>Not Open Yet</b> — sign-up opens <b>' + esc(m.openDisplay) + '</b>.</div>';
@@ -825,7 +892,7 @@
 
       html += '<div id="liveMatchError"></div>';
 
-      if (open && state.recentEmails && state.recentEmails.length) {
+      if (interactive && state.recentEmails && state.recentEmails.length) {
         html += '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 6px;">' +
           '<span style="font-size:0.74rem;color:var(--muted);font-weight:600;">Quick select:</span>' +
           state.recentEmails.slice(0, 4).map(function (r) {
@@ -845,11 +912,11 @@
         html += '<div class="note n-red">' + esc(state.msg) + '</div>';
       }
 
-      if (open && p && !p.ok && p.code === 'PROFILE_NOT_FOUND') {
+      if (interactive && p && !p.ok && p.code === 'PROFILE_NOT_FOUND') {
         html +=
           '<div class="note n-red"><b>No user found</b> for <b>' + esc(state.email) + '</b>. First time here? Please register in the Player Profile Form once before signing up, then refresh this page.</div>' +
           '<a class="btn btn-green" style="margin-top:6px;" href="' + esc(formUrl) + '" target="_blank" rel="noopener">Complete Player Profile Form ↗</a>';
-      } else if (open && p && p.ok) {
+      } else if (interactive && p && p.ok) {
         var st = p.regStatus;
         var stBadge = st === 'ACTIVE'
           ? '<span class="badge b-open">✅ Signed Up (ACTIVE)</span>'
@@ -872,15 +939,22 @@
           '</div>';
       }
 
-      var profileValid = Boolean(open && p && p.ok);
+      var profileValid = Boolean(interactive && p && p.ok);
       var isRegistered = profileValid && (p.regStatus === 'ACTIVE' || p.regStatus === 'WAITLIST');
-      var canSubmit = profileValid && !isRegistered && !state.busy;
-      var canCancel = profileValid && isRegistered && !state.busy;
+      var canClaimVacancy = Boolean(vacancyOpen && profileValid && p.regStatus === 'WAITLIST' && (Number(m.vacantSlots) || 0) > 0 && !state.busy);
+      var canSubmit = open ? (profileValid && !isRegistered && !state.busy) : canClaimVacancy;
+      var canCancel = open
+        ? (profileValid && isRegistered && !state.busy)
+        : Boolean(vacancyOpen && profileValid && p.regStatus === 'ACTIVE' && !state.busy);
+      var greenAction = vacancyOpen ? 'claim' : 'submit';
+      var greenLabel = vacancyOpen
+        ? (state.busy && state.busyLabel === 'claim' ? 'Claiming...' : '⚡ Claim Open Spot')
+        : (state.busy && state.busyLabel === 'submit' ? 'Submitting...' : '✓ Sign Up');
 
       html +=
         '<div class="action-grid">' +
-          '<button type="button" class="btn btn-green" ' + (canSubmit ? '' : 'disabled') + ' onclick="act(\'submit\')">' +
-            (state.busy && state.busyLabel === 'submit' ? 'Submitting...' : '✓ Sign Up') +
+          '<button type="button" class="btn btn-green" ' + (canSubmit ? '' : 'disabled') + ' onclick="act(\'' + greenAction + '\')">' +
+            greenLabel +
           '</button>' +
           '<button type="button" class="btn btn-red" ' + (canCancel ? '' : 'disabled') + ' onclick="act(\'cancel\')">' +
             (state.busy && state.busyLabel === 'cancel' ? 'Processing...' : '✕ Cancel Spot') +
@@ -929,6 +1003,78 @@
       }
 
       document.getElementById('sRoster').innerHTML = html;
+    }
+
+    // 3. TEAM SPLIT RESULT — Shown automatically once teams have been split (Manual/Finalized or Auto-Generated)
+    function renderTeamSplit(d) {
+      var el = document.getElementById('sTeams');
+      if (!el) return;
+      var m = d.sessionMeta || {};
+      var mt = d.manualTeams;
+      var at = d.autoTeams;
+      var hasManual = Boolean(mt && mt.status === 'VALID' && mt.teams && mt.teams.length);
+      var hasAuto = Boolean(at && at.status === 'GROUPED' && at.teams && at.teams.length);
+
+      if (!hasManual && !hasAuto) {
+        el.style.display = 'none';
+        el.innerHTML = '';
+        return;
+      }
+
+      var teams = hasManual ? mt.teams : at.teams;
+      var isFinalized = m.finalStatus === 'FINALIZED';
+      var isFrozen = Boolean(m.isFrozen || m.rosterPhase === 'FROZEN');
+      var badgeHtml = isFrozen
+        ? '<span class="badge b-closed">🔒 Final Frozen</span>'
+        : isFinalized
+        ? '<span class="badge b-open">✅ Final Teams</span>'
+        : hasManual
+        ? '<span class="badge b-open">✍️ Official Teams</span>'
+        : '<span class="badge b-pending">⚡ Auto-Generated</span>';
+
+      var myName = (state.profile && state.profile.ok && state.profile.profile && state.profile.profile.name)
+        ? String(state.profile.profile.name).trim().toLowerCase()
+        : '';
+
+      var teamAccents = ['#0f214d', '#1d4ed8', '#dc2626', '#d97706'];
+      var cardsHtml = teams.map(function (t, tIdx) {
+        var accent = teamAccents[tIdx % teamAccents.length];
+        var players = t.players || [];
+        var vacant = Number(t.vacantSlots) || 0;
+        var listItems = players.map(function (name, idx) {
+          var isMe = myName && String(name || '').trim().toLowerCase() === myName;
+          return '<li class="list-group-item d-flex justify-content-between align-items-center py-1 px-2 border-0" style="' +
+            (isMe ? 'background:var(--green-soft);border-radius:8px;font-weight:700;color:var(--green-dark);' : 'background:transparent;') + '">' +
+            '<span><span class="text-muted me-2" style="font-size:0.78rem;">' + (idx + 1) + '.</span>' + esc(name) + '</span>' +
+            (isMe ? '<span class="badge rounded-pill text-bg-success" style="font-size:0.68rem;">You</span>' : '') +
+          '</li>';
+        });
+        for (var v = 0; v < vacant; v++) {
+          listItems.push(
+            '<li class="list-group-item d-flex justify-content-between align-items-center py-1 px-2 border-0" style="background:var(--amber-soft);border-radius:8px;font-weight:700;color:var(--amber);margin-top:3px;">' +
+              '<span>⚡ [VACANT] Open Spot</span>' +
+              '<span style="font-size:0.72rem;">Waitlist Claim</span>' +
+            '</li>'
+          );
+        }
+        return '<div class="col-12 col-sm-6">' +
+          '<div class="h-100 p-3 rounded-3 border" style="background:#f8fafc;border-color:var(--border) !important;border-top:4px solid ' + accent + ' !important;">' +
+            '<div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">' +
+              '<span class="fw-bold" style="font-family:var(--font-display);font-size:1.15rem;text-transform:uppercase;letter-spacing:0.03em;color:var(--text);">' + esc(t.name) + '</span>' +
+              '<span class="badge rounded-pill text-bg-light border text-dark">' + players.length + (vacant > 0 ? ' + ' + vacant + ' open' : ' players') + '</span>' +
+            '</div>' +
+            '<ul class="list-group list-group-flush mb-0" style="font-size:0.86rem;">' + listItems.join('') + '</ul>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+
+      el.style.display = '';
+      el.innerHTML =
+        '<div class="card-header">' +
+          '<h2 class="card-title"><span class="step-num">3</span> Team Split</h2>' +
+          badgeHtml +
+        '</div>' +
+        '<div class="row g-3">' + cardsHtml + '</div>';
     }
 
     function computeMatches(rawQuery) {
@@ -1092,6 +1238,7 @@
       if (state.profile && val.trim().toLowerCase() !== checkedEmail) {
         state.profile = null;
         state.msg = '';
+        state.okMsg = '';
         renderRegistration(state.data);
         var el = document.getElementById('email');
         if (el) {
@@ -1106,6 +1253,7 @@
       state.email = '';
       state.profile = null;
       state.msg = '';
+      state.okMsg = '';
       state.acIndex = -1;
       renderRegistration(state.data);
       var el = document.getElementById('email');
@@ -1127,13 +1275,32 @@
       state.directory.push({ email: clean, name: name || clean });
     }
 
+    var DIR_CACHE_KEY = 'mgsa_dir_cache_v1_' + ((state.data && state.data.env) || 'prod');
+    var DIR_CACHE_TTL_MS = 5 * 60 * 1000;
+
     function loadDirectoryAsync(forceFresh) {
+      if (!forceFresh) {
+        try {
+          var raw = localStorage.getItem(DIR_CACHE_KEY);
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.profiles) && (Date.now() - parsed.ts) < DIR_CACHE_TTL_MS) {
+              state.directory = parsed.profiles;
+              state.directoryLoaded = true;
+              return;
+            }
+          }
+        } catch (e) {}
+      }
       if (typeof google === 'undefined' || !google.script || !google.script.run) return;
       google.script.run
         .withSuccessHandler(function (res) {
           if (res && res.ok && Array.isArray(res.profiles)) {
             state.directory = res.profiles;
             state.directoryLoaded = true;
+            try {
+              localStorage.setItem(DIR_CACHE_KEY, JSON.stringify({ ts: Date.now(), profiles: res.profiles }));
+            } catch (e) {}
             var activeEl = document.activeElement;
             var emailEl = document.getElementById('email');
             updateAutocompleteUI(Boolean(emailEl && activeEl === emailEl));
@@ -1192,17 +1359,21 @@
         var who = (state.profile && state.profile.profile && state.profile.profile.name) || state.email;
         if (!confirm('Cancel spot for ' + who + '?')) return;
       }
-      var fn = kind === 'submit' ? 'submitRegistration' : 'cancelRegistration';
+      var fn = kind === 'claim' ? 'claimVacancy' : kind === 'submit' ? 'submitRegistration' : 'cancelRegistration';
       run(fn, [code(), state.email], kind, function (res) {
         if (res.payload) state.data = res.payload;
         if (!res.ok) { state.msg = res.error; return; }
         if (state.profile) state.profile.regStatus = res.regStatus;
-        if (kind === 'submit') {
+        if (kind === 'claim') {
+          state.okMsg = 'Spot claimed! You are now ACTIVE on ' + (res.claimedTeam || 'the finalized team') + '.';
+        } else if (kind === 'submit') {
           state.okMsg = res.regStatus === 'WAITLIST'
             ? 'Added to the Waiting List — you will be auto-promoted in FIFO order if a spot opens.'
             : 'You\'re in! Confirmed on the live roster below.';
         } else {
-          state.okMsg = 'Spot cancelled.';
+          state.okMsg = res.vacancyOpened
+            ? 'Spot cancelled and opened as [VACANT] for Waiting List players.'
+            : 'Spot cancelled.';
         }
         if (res.teamStatus === 'REBUILD_REQUIRED') state.msg = 'Registration saved. Team display will refresh shortly.';
       });
@@ -1212,6 +1383,8 @@
       run('getPageData', [c], 'switch', function (res) {
         state.data = res;
         state.profile = null;
+        state.msg = '';
+        state.okMsg = '';
         autoCheckSavedEmailIfOpen();
       });
     }
@@ -1223,7 +1396,8 @@
 
     function autoCheckSavedEmailIfOpen() {
       var m = state.data && state.data.sessionMeta;
-      if (m && m.state === 'OPEN' && state.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email) && !state.profile) {
+      var canInteract = m && !m.isFrozen && (m.state === 'OPEN' || m.rosterPhase === 'VACANCY_OPEN');
+      if (canInteract && state.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email) && !state.profile) {
         if (typeof google !== 'undefined' && google.script && google.script.run) {
           check();
         }

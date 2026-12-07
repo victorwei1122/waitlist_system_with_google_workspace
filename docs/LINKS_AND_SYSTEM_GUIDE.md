@@ -39,7 +39,7 @@ Everything runs through **one single mobile Web App** (no Google Site needed) ba
 | :--- | :--- |
 | **Player Web App (`/exec`)** | https://script.google.com/macros/s/AKfycbwLQqB1ypTvRyGK0Cwwrx-WHEFEXdom6KYSie3tZLamPpsvA87Tsbi9FYV2Qe-m6mqAEg/exec |
 | **Admin Console (`/exec?page=admin`)** | https://script.google.com/macros/s/AKfycbwLQqB1ypTvRyGK0Cwwrx-WHEFEXdom6KYSie3tZLamPpsvA87Tsbi9FYV2Qe-m6mqAEg/exec?page=admin |
-| **Profile Survey Form (`[UAT]`)** | https://docs.google.com/forms/d/1cjkHizNiE9CncKiY4DlPHCjqfo0kwS7AMHklbsoW1uo/viewform |
+| **Profile Survey Form (`[UAT]`)** | https://docs.google.com/forms/d/e/1FAIpQLScArP2SWpMqVGvuB7YFblys6osXeXAxKx5au95svE1DM5gYcg/viewform |
 | **Drive Root (`MGSA_Pickup_Events_UAT`)** | https://drive.google.com/drive/folders/1L7CjO3WgAbuSVJH_b96L2Lm585YZQfKX |
 | **Application Sheet (`MGSA Pickup Master [UAT]`)** | https://docs.google.com/spreadsheets/d/1oBrJG1NjIPG6WpIlfzh3QmykzEjn0BG5MCxoUwQPMfQ/edit |
 | **Apps Script Editor (`[UAT]`)** | https://script.google.com/u/0/home/projects/1orG06FbVYE13FKjk_Lg2gCI5Y7h3Ebl4m--hD4DoWJC7HqkZnSjQhDP3/edit |
@@ -51,7 +51,7 @@ Everything runs through **one single mobile Web App** (no Google Site needed) ba
 | :--- | :--- |
 | **Player Web App (`/exec`)** | https://script.google.com/macros/s/AKfycbwazqUn5LHYmfRwhQRTUIg7dZn86qH7jw1WpqDSpCon3U6pbnvCQBfsBvpVVtQaQ4aL/exec |
 | **Admin Console (`/exec?page=admin`)** | https://script.google.com/macros/s/AKfycbwazqUn5LHYmfRwhQRTUIg7dZn86qH7jw1WpqDSpCon3U6pbnvCQBfsBvpVVtQaQ4aL/exec?page=admin |
-| **Profile Survey Form (`[QA]`)** | https://docs.google.com/forms/d/13rncgC5S2sEsp-uoFfwuhPHokGHw2ghibcDlZgF7_bc/viewform |
+| **Profile Survey Form (`[QA]`)** | https://docs.google.com/forms/d/e/1FAIpQLSeQcr_RcHmpGxh7Vjolc1U4DAre5-jOGwDBMvKzBB9WqyPE4g/viewform |
 | **Drive Root (`MGSA_Pickup_Events_QA`)** | https://drive.google.com/drive/folders/10FfLsJQabzPqkI4ujmtE-eFsaCcmFfCR |
 | **Application Sheet (`MGSA Pickup Master [QA]`)** | https://docs.google.com/spreadsheets/d/1jq_08WE3XJN0Lq9wmdxLdD7bVq_FqOjiDvhTpvCxK88/edit |
 | **Apps Script Editor (`[QA]`)** | https://script.google.com/u/0/home/projects/1iLxroKrIHEE-2DatJAomStrBTXxXrBj0pIzDVTIYKPK5RxqoSj-Acrxy/edit |
@@ -63,7 +63,7 @@ Everything runs through **one single mobile Web App** (no Google Site needed) ba
 | :--- | :--- |
 | **Player Web App (`/exec`)** | https://script.google.com/macros/s/AKfycbzEZpAzyf1rBiYDQmSLQYmWDHdad34I4JaCIzqgRMD18fTqWqa8B20u395aehmwNpPf/exec |
 | **Admin Console (`/exec?page=admin`)** | https://script.google.com/macros/s/AKfycbzEZpAzyf1rBiYDQmSLQYmWDHdad34I4JaCIzqgRMD18fTqWqa8B20u395aehmwNpPf/exec?page=admin |
-| **Profile Survey Form (`[DEV]`)** | https://docs.google.com/forms/d/1d6mcnfxSOvlP5ANcn22RxJL0-2RbHATwCU35dgxixAc/viewform |
+| **Profile Survey Form (`[DEV]`)** | https://docs.google.com/forms/d/e/1FAIpQLSe6V1Of429JMoPQsaOiv9xWnDrwdIsthz8ojDJLSXP3yBiuWg/viewform |
 | **Drive Root (`MGSA_Pickup_Events_DEV`)** | https://drive.google.com/drive/folders/18bcF1TKxB9Y80eJPFTG9smiOMay5-R9a |
 | **Application Sheet (`MGSA Pickup Master [DEV]`)** | https://docs.google.com/spreadsheets/d/10hEqcYPq45Ng9V5O7hCm1jfWQSmGB8duVhO-9Zam6xk/edit |
 | **Apps Script Editor (`[DEV]`)** | https://script.google.com/u/0/home/projects/1_CYvI8SWBxGNuWLikrZMA6iH5fUN8Hjy3CG2d5e697VGd05_YMVYEDid/edit |

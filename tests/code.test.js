@@ -403,10 +403,16 @@ describe('TDD V1.6.7 — Manual_Teams Protection, Lock Timeout, Write Failure & 
     assert.equal(failBoardRes.teamStatus, 'REBUILD_REQUIRED');
     board._throwOnWrite = false;
 
-    // Submit/Cancel after closing -> REGISTRATION_CLOSED (AT-37, AT-38)
-    const afterClose = new Date(app.zonedWallClockToEpochMs(2026, 12, 5, 7, 0, 'America/Toronto'));
-    assert.equal(app.submitRegistration('SAT_AM', 'p12@example.com', afterClose).code, 'REGISTRATION_CLOSED');
-    assert.equal(app.cancelRegistration('SAT_AM', 'p1@example.com', afterClose).code, 'REGISTRATION_CLOSED');
+    // Submit/Cancel after closing & within Roster_Freeze_Hours (1h before kickoff) -> ROSTER_FROZEN
+    const afterFreeze = new Date(app.zonedWallClockToEpochMs(2026, 12, 5, 7, 0, 'America/Toronto'));
+    assert.equal(app.submitRegistration('SAT_AM', 'p12@example.com', afterFreeze).code, 'ROSTER_FROZEN');
+    assert.equal(app.cancelRegistration('SAT_AM', 'p1@example.com', afterFreeze).code, 'ROSTER_FROZEN');
+
+    // Submit/Cancel after closing but BEFORE Roster_Freeze_Hours -> REGISTRATION_CLOSED (AT-37, AT-38)
+    mainSs.getSheetByName('Schedule_Rules').getRange(3, 7).setValue('Fri 19:00');
+    const afterCloseBeforeFreeze = new Date(app.zonedWallClockToEpochMs(2026, 12, 4, 20, 0, 'America/Toronto'));
+    assert.equal(app.submitRegistration('SAT_AM', 'p12@example.com', afterCloseBeforeFreeze).code, 'REGISTRATION_CLOSED');
+    assert.equal(app.cancelRegistration('SAT_AM', 'p1@example.com', afterCloseBeforeFreeze).code, 'REGISTRATION_CLOSED');
   });
 
   it('preserves strict FIFO priority for Phase-A excess registrants over new Phase-B arrivals and bypasses CacheService on profile miss', () => {

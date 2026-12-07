@@ -1,0 +1,1250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>MGSA Pickup Soccer</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --text-soft: #334155;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --green: #16a34a;
+      --green-dark: #15803d;
+      --green-soft: #dcfce7;
+      --green-tint: #f0fdf4;
+      --amber: #b45309;
+      --amber-soft: #fef3c7;
+      --red: #dc2626;
+      --red-dark: #b91c1c;
+      --red-soft: #fee2e2;
+      --blue: #2563eb;
+      --blue-soft: #eff6ff;
+      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 4px 10px -4px rgba(15, 23, 42, 0.04);
+      --radius: 18px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 16px 14px 56px;
+    }
+
+    .wrap.wide {
+      max-width: 880px;
+    }
+
+    /* Top Bar & View Tabs */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 800;
+      font-size: 1.08rem;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .brand-ball {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #16a34a, #15803d);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      box-shadow: 0 2px 6px rgba(22, 163, 74, 0.3);
+    }
+
+    .refresh-btn {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 13px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-soft);
+      cursor: pointer;
+      box-shadow: var(--shadow-sm);
+      transition: all 0.15s ease;
+    }
+
+    .refresh-btn:hover {
+      border-color: #cbd5e1;
+      background: #f8fafc;
+    }
+
+    .nav-tabs {
+      display: flex;
+      background: #e2e8f0;
+      padding: 4px;
+      border-radius: 13px;
+      margin-bottom: 16px;
+      gap: 4px;
+    }
+
+    .nav-tab {
+      flex: 1;
+      border: none;
+      background: transparent;
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .nav-tab.active {
+      background: var(--card);
+      color: var(--text);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Hero Match Card */
+    .hero-card {
+      background: linear-gradient(145deg, #0f172a 0%, #14532d 100%);
+      color: #ffffff;
+      border-radius: var(--radius);
+      padding: 20px 20px 18px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow-md);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .hero-eyebrow {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #86efac;
+    }
+
+    .hero-title {
+      font-size: 1.42rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin: 2px 0 12px;
+      line-height: 1.25;
+    }
+
+    .hero-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 0.94rem;
+      color: #f1f5f9;
+    }
+
+    .hero-meta-item {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .hero-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.12);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.82rem;
+      flex-shrink: 0;
+    }
+
+    /* Standard Cards */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .card-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .step-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--green-soft);
+      color: var(--green-dark);
+      font-size: 0.78rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Status Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .b-open { background: var(--green-soft); color: var(--green-dark); }
+    .b-pending { background: var(--amber-soft); color: var(--amber); }
+    .b-closed { background: var(--red-soft); color: var(--red-dark); }
+
+    /* Callouts / Banners */
+    .profile-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: var(--blue-soft);
+      border: 1px solid #bfdbfe;
+      border-radius: 12px;
+      padding: 10px 13px;
+      margin-bottom: 14px;
+      font-size: 0.84rem;
+      color: #1e3a8a;
+    }
+
+    .profile-banner-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--blue);
+      color: #ffffff;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.78rem;
+      padding: 6px 11px;
+      border-radius: 8px;
+      white-space: nowrap;
+    }
+
+    .note {
+      border-radius: 12px;
+      padding: 11px 13px;
+      font-size: 0.85rem;
+      margin: 10px 0;
+    }
+
+    .n-amber { background: var(--amber-soft); color: var(--amber); border: 1px solid #fde68a; }
+    .n-red { background: var(--red-soft); color: var(--red-dark); border: 1px solid #fecaca; }
+    .n-muted { background: #f8fafc; color: var(--muted); border: 1px solid var(--border); text-align: center; }
+
+    /* Form Controls & Autocomplete */
+    .field-label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-soft);
+      margin-bottom: 6px;
+    }
+
+    .ac-wrap { position: relative; }
+
+    .search-bar {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .email-input {
+      flex: 1;
+      min-width: 0;
+      padding: 12px 14px;
+      font-size: 0.96rem;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      outline: none;
+      background: #fff;
+      color: var(--text);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .email-input:focus {
+      border-color: var(--green);
+      box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.14);
+    }
+
+    .email-input:disabled {
+      background: #f1f5f9;
+      color: var(--muted);
+    }
+
+    .clear-btn {
+      background: #f8fafc;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 0 13px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .clear-btn:hover:not(:disabled) {
+      background: #f1f5f9;
+      color: var(--text);
+    }
+
+    .ac-list {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 100%;
+      margin-top: 6px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 13px;
+      box-shadow: var(--shadow-md);
+      z-index: 40;
+      max-height: 240px;
+      overflow-y: auto;
+      display: none;
+    }
+
+    .ac-list.open { display: block; }
+
+    .ac-item {
+      padding: 10px 13px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid #f1f5f9;
+    }
+
+    .ac-item:last-child { border-bottom: none; }
+    .ac-item:hover, .ac-item.active { background: var(--green-tint); }
+
+    .ac-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: #e2e8f0;
+      color: var(--text-soft);
+      font-weight: 800;
+      font-size: 0.8rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .ac-name { font-weight: 700; font-size: 0.9rem; color: var(--text); }
+    .ac-email { font-size: 0.78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+    .ac-saved {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--green-soft);
+      color: var(--green-dark);
+      flex-shrink: 0;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      padding: 12px 16px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform 0.06s ease, opacity 0.15s ease, background 0.15s ease;
+    }
+
+    .btn:active:not(:disabled) { transform: scale(0.99); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+
+    .btn-green { background: var(--green); color: #ffffff; box-shadow: 0 2px 6px rgba(22, 163, 74, 0.25); }
+    .btn-green:hover:not(:disabled) { background: var(--green-dark); }
+
+    .btn-red { background: var(--red); color: #ffffff; }
+    .btn-red:hover:not(:disabled) { background: var(--red-dark); }
+
+    .action-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    /* Checked Player Card */
+    .player-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: var(--green-tint);
+      border: 1.5px solid #bbf7d0;
+      border-radius: 13px;
+      padding: 12px 14px;
+      margin-top: 12px;
+    }
+
+    .player-card-info {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .player-card .avatar {
+      width: 38px;
+      height: 38px;
+      background: var(--green);
+      color: #fff;
+      font-size: 0.92rem;
+    }
+
+    .player-name { font-weight: 800; font-size: 0.98rem; color: var(--text); }
+    .player-sub { font-size: 0.79rem; color: var(--muted); }
+
+    /* Live Roster (Bottom of Sign-Up Tab) */
+    .meter-wrap {
+      background: #f1f5f9;
+      border-radius: 999px;
+      height: 8px;
+      overflow: hidden;
+      margin: 10px 0 14px;
+    }
+
+    .meter-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #22c55e, #15803d);
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+
+    .roster-stats-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .stat-pill {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 5px 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-soft);
+    }
+
+    .roster-section-label {
+      font-size: 0.75rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 14px 0 8px;
+    }
+
+    .roster-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+
+    @media (min-width: 520px) {
+      .roster-grid { grid-template-columns: 1fr 1fr; }
+    }
+
+    .roster-chip {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 11px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    .roster-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: #e2e8f0;
+      color: var(--text-soft);
+      font-size: 0.73rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .roster-chip.waitlist {
+      background: #fffbeb;
+      border-color: #fde68a;
+    }
+
+    .roster-chip.waitlist .roster-num {
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+
+    /* Admin / Teams Tab */
+    .admin-banner {
+      background: #f8fafc;
+      border: 1px dashed #cbd5e1;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+
+    .admin-cols {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    @media (min-width: 720px) {
+      .admin-cols { grid-template-columns: 1fr 1fr; }
+    }
+
+    .team-card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      background: #f8fafc;
+      margin-bottom: 10px;
+    }
+
+    .team-card:last-child { margin-bottom: 0; }
+
+    .team-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 800;
+      font-size: 0.9rem;
+      padding-bottom: 7px;
+      margin-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .team-skill-badge {
+      font-size: 0.75rem;
+      font-weight: 700;
+      background: #e2e8f0;
+      color: var(--text-soft);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .team-list {
+      margin: 0;
+      padding-left: 20px;
+      font-size: 0.88rem;
+    }
+
+    .team-list li { padding: 2px 0; }
+
+    pre {
+      white-space: pre-wrap;
+      font-size: 0.82rem;
+      margin: 8px 0 0;
+      padding: 10px;
+      background: #f8fafc;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-family: inherit;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="appWrap">
+    <!-- Top Brand Bar -->
+    <div class="topbar">
+      <div class="brand">
+        <span class="brand-ball">⚽</span>
+        <span>MGSA Pickup Soccer</span>
+      </div>
+      <button type="button" class="refresh-btn" onclick="reload()">↻ Refresh</button>
+    </div>
+
+    <!-- Clean 2-Tab Navigation: Player Sign-Up vs Admin / Teams -->
+    <div class="nav-tabs">
+      <button type="button" class="nav-tab active" id="tabSignup" onclick="setTab('signup')">
+        ⚽ Sign Up &amp; Roster
+      </button>
+      <button type="button" class="nav-tab" id="tabAdmin" onclick="setTab('admin')">
+        🛡️ Admin · Team Split
+      </button>
+    </div>
+
+    <div id="error"></div>
+
+    <!-- Always at Top: Match Hero Info -->
+    <section id="s1"></section>
+
+    <!-- TAB 1: PLAYER VIEW (1. Register right under title -> 2. Live Roster at bottom) -->
+    <div id="playerView">
+      <section class="card" id="s3"></section>
+      <section class="card" id="sRoster"></section>
+    </div>
+
+    <!-- TAB 2: ADMIN VIEW (Auto Teams & Manual Teams separated to avoid player confusion) -->
+    <div id="adminView" style="display:none;">
+      <section class="card" id="sAdminTeams"></section>
+    </div>
+  </div>
+
+  <script>
+    var STORE_KEY = 'mgsa_email';
+    var RECENT_KEY = 'mgsa_recent_emails';
+    var state = {
+      data: <?!= initialPayloadJson ?>,
+      activeTab: 'signup',
+      email: '',
+      recentEmails: [],
+      directory: [],
+      directoryLoaded: false,
+      acMatches: [],
+      acIndex: -1,
+      acOpen: false,
+      profile: null,
+      busy: false,
+      busyLabel: '',
+      msg: ''
+    };
+
+    try {
+      state.email = (localStorage.getItem(STORE_KEY) || '').trim().toLowerCase();
+      var rawRecent = localStorage.getItem(RECENT_KEY);
+      if (rawRecent) {
+        var parsed = JSON.parse(rawRecent);
+        if (Array.isArray(parsed)) state.recentEmails = parsed;
+      }
+    } catch (e) {}
+
+    function saveToLocalStorage(email, name) {
+      var clean = String(email || '').trim().toLowerCase();
+      if (!clean) return;
+      try {
+        localStorage.setItem(STORE_KEY, clean);
+        var next = [{ email: clean, name: name || '' }];
+        state.recentEmails.forEach(function (item) {
+          if (item && item.email && item.email !== clean && next.length < 5) {
+            next.push({ email: item.email, name: item.name || '' });
+          }
+        });
+        state.recentEmails = next;
+        localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+      } catch (e) {}
+    }
+
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+
+    function initials(nameOrEmail) {
+      var s = String(nameOrEmail || '?').trim();
+      var parts = s.split(/\s+/);
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+      return s.slice(0, 2).toUpperCase();
+    }
+
+    function code() {
+      return state.data && state.data.sessionMeta ? state.data.sessionMeta.sessionCode : '';
+    }
+
+    function setTab(tab) {
+      state.activeTab = tab;
+      document.getElementById('tabSignup').className = 'nav-tab' + (tab === 'signup' ? ' active' : '');
+      document.getElementById('tabAdmin').className = 'nav-tab' + (tab === 'admin' ? ' active' : '');
+      document.getElementById('playerView').style.display = tab === 'signup' ? '' : 'none';
+      document.getElementById('adminView').style.display = tab === 'admin' ? '' : 'none';
+      document.getElementById('appWrap').className = tab === 'admin' ? 'wrap wide' : 'wrap';
+    }
+
+    function render() {
+      var d = state.data;
+      if (!d || !d.ok) {
+        document.getElementById('error').innerHTML =
+          '<div class="card"><div class="note n-amber">' + esc((d && d.error) || 'Unable to load.') + '</div></div>';
+        ['s1', 'playerView', 'adminView'].forEach(function (id) {
+          document.getElementById(id).style.display = 'none';
+        });
+        return;
+      }
+      document.getElementById('error').innerHTML = '';
+      document.getElementById('s1').style.display = '';
+      setTab(state.activeTab);
+
+      renderHero(d);
+      renderRegistration(d);
+      renderLiveRoster(d);
+      renderAdminTeams(d);
+    }
+
+    // 1. TOP HERO — Match Title, Event Time & Location
+    function renderHero(d) {
+      var m = d.sessionMeta;
+      var statusBadge = m.state === 'OPEN'
+        ? '<span class="badge b-open">● Sign-Up Open</span>'
+        : m.state === 'PENDING'
+        ? '<span class="badge b-pending">⏳ Opens ' + esc(m.openDisplay) + '</span>'
+        : '<span class="badge b-closed">🔒 Closed</span>';
+
+      document.getElementById('s1').innerHTML =
+        '<div class="hero-card">' +
+          '<div class="hero-top">' +
+            '<span class="hero-eyebrow">Upcoming Activity</span>' +
+            statusBadge +
+          '</div>' +
+          '<h1 class="hero-title">' + esc(m.sessionTitle) + '</h1>' +
+          '<div class="hero-meta">' +
+            '<div class="hero-meta-item"><span class="hero-icon">📅</span><span>' + esc(m.eventDisplay) + '</span></div>' +
+            '<div class="hero-meta-item"><span class="hero-icon">📍</span><span>' + esc(m.location) + '</span></div>' +
+          '</div>' +
+        '</div>';
+    }
+
+    // 2. MIDDLE (RIGHT UNDER TITLE) — Dummy-Proof Registration & Cancel Card
+    function renderRegistration(d) {
+      var m = d.sessionMeta, p = state.profile;
+      var closed = m.state === 'CLOSED';
+      var pending = m.state === 'PENDING';
+      var open = m.state === 'OPEN';
+      var controlsUnavailable = !open || state.busy;
+      var formUrl = d.profileFormUrl || '#';
+
+      var html =
+        '<div class="card-header">' +
+          '<h2 class="card-title"><span class="step-num">1</span> Sign Up or Cancel</h2>' +
+        '</div>';
+
+      if (closed) {
+        html += '<div class="note n-red"><b>Registration Closed</b> — deadline passed (' + esc(m.closeDisplay) + '). See the roster below.</div>';
+      } else if (pending) {
+        html += '<div class="note n-amber"><b>Not Open Yet</b> — sign-up opens <b>' + esc(m.openDisplay) + '</b>.</div>';
+      }
+
+      html +=
+        '<label class="field-label" for="email">Search your Name or Email (you can also sign up for a child or friend)</label>' +
+        '<div class="ac-wrap">' +
+          '<div class="search-bar">' +
+            '<input id="email" class="email-input" type="email" autocomplete="off" placeholder="Start typing name or email..." value="' + esc(state.email) + '"' +
+              (controlsUnavailable ? ' disabled' : '') +
+              ' onfocus="onEmailFocus()" onblur="onEmailBlur()" oninput="onEmailInput(this.value)" onkeydown="onEmailKeyDown(event)" />' +
+            '<button type="button" class="clear-btn" ' + (controlsUnavailable ? 'disabled' : '') + ' onclick="clearInput()">Clear</button>' +
+          '</div>' +
+          '<div id="acDropdown" class="ac-list"></div>' +
+        '</div>';
+
+      html += '<div id="liveMatchError"></div>';
+
+      if (state.msg) {
+        html += '<div class="note n-red">' + esc(state.msg) + '</div>';
+      }
+
+      if (open && p && !p.ok && p.code === 'PROFILE_NOT_FOUND') {
+        html +=
+          '<div class="note n-red"><b>No user found</b> for <b>' + esc(state.email) + '</b>. First time here? Please register in the Player Profile Form once before signing up, then refresh this page.</div>' +
+          '<a class="btn btn-green" style="margin-top:6px;" href="' + esc(formUrl) + '" target="_blank" rel="noopener">Complete Player Profile Form ↗</a>';
+      } else if (open && p && p.ok) {
+        var st = p.regStatus;
+        var stBadge = st === 'ACTIVE'
+          ? '<span class="badge b-open">✅ Signed Up (ACTIVE)</span>'
+          : st === 'WAITLIST'
+          ? '<span class="badge b-pending">⏳ On Waitlist</span>'
+          : st === 'CANCELLED'
+          ? '<span class="badge b-closed">Cancelled</span>'
+          : '<span class="badge" style="background:#e2e8f0;color:#334155;">Not Signed Up Yet</span>';
+
+        html +=
+          '<div class="player-card">' +
+            '<div class="player-card-info">' +
+              '<span class="avatar">' + esc(initials(p.profile.name)) + '</span>' +
+              '<div>' +
+                '<div class="player-name">' + esc(p.profile.name) + '</div>' +
+                '<div class="player-sub">' + esc(p.email) + '</div>' +
+              '</div>' +
+            '</div>' +
+            stBadge +
+          '</div>';
+      }
+
+      var profileValid = Boolean(open && p && p.ok);
+      var isRegistered = profileValid && (p.regStatus === 'ACTIVE' || p.regStatus === 'WAITLIST');
+      var canSubmit = profileValid && !isRegistered && !state.busy;
+      var canCancel = profileValid && isRegistered && !state.busy;
+
+      html +=
+        '<div class="action-grid">' +
+          '<button type="button" class="btn btn-green" ' + (canSubmit ? '' : 'disabled') + ' onclick="act(\'submit\')">' +
+            (state.busy && state.busyLabel === 'submit' ? 'Submitting...' : '✓ Sign Up') +
+          '</button>' +
+          '<button type="button" class="btn btn-red" ' + (canCancel ? '' : 'disabled') + ' onclick="act(\'cancel\')">' +
+            (state.busy && state.busyLabel === 'cancel' ? 'Processing...' : '✕ Cancel Spot') +
+          '</button>' +
+        '</div>';
+
+      document.getElementById('s3').innerHTML = html;
+      updateAutocompleteUI(false);
+    }
+
+    // 3. BOTTOM OF PLAYER TAB — Clean Live Roster (ACTIVE + WAITLIST only, zero team clutter)
+    function renderLiveRoster(d) {
+      var r = d.rosterStats;
+      var pct = r.capacity > 0 ? Math.min(100, Math.round((r.activeCount / r.capacity) * 100)) : 0;
+
+      var html =
+        '<div class="card-header">' +
+          '<h2 class="card-title"><span class="step-num">2</span> Live Player Roster</h2>' +
+          '<span style="font-size:0.85rem;font-weight:700;color:var(--green-dark);">' + r.activeCount + ' / ' + r.capacity + ' Spots</span>' +
+        '</div>' +
+        '<div class="roster-stats-row">' +
+          '<span class="stat-pill">✅ Playing: ' + r.activeCount + '</span>' +
+          '<span class="stat-pill">⏳ Waitlist: ' + r.waitlistCount + '</span>' +
+          '<span class="stat-pill">👥 Capacity: ' + r.capacity + ' (' + r.teamCount + ' teams × ' + r.playersPerTeam + ')</span>' +
+        '</div>' +
+        '<div class="meter-wrap"><div class="meter-bar" style="width:' + pct + '%"></div></div>';
+
+      if (d.allPlayers.active.length) {
+        html += '<div class="roster-section-label">Confirmed Players (' + d.allPlayers.active.length + ')</div>' +
+          '<div class="roster-grid">' +
+          d.allPlayers.active.map(function (p) {
+            return '<div class="roster-chip"><span class="roster-num">' + p.order + '</span><span>' + esc(p.name) + '</span></div>';
+          }).join('') +
+          '</div>';
+      } else {
+        html += '<div class="note n-muted">No players signed up yet — be the first!</div>';
+      }
+
+      if (d.allPlayers.waitlist.length) {
+        html += '<div class="roster-section-label">Waiting List — Auto-Promotes in Order (' + d.allPlayers.waitlist.length + ')</div>' +
+          '<div class="roster-grid">' +
+          d.allPlayers.waitlist.map(function (p) {
+            return '<div class="roster-chip waitlist"><span class="roster-num">W' + p.order + '</span><span>' + esc(p.name) + '</span></div>';
+          }).join('') +
+          '</div>';
+      }
+
+      document.getElementById('sRoster').innerHTML = html;
+    }
+
+    // 4. SEPARATE ADMIN / TEAMS TAB — Auto Teams & Manual Teams
+    function renderAdminTeams(d) {
+      var r = d.rosterStats, a = d.autoTeams, mt = d.manualTeams;
+
+      function renderTeamCard(t) {
+        return '<div class="team-card">' +
+          '<div class="team-card-head">' +
+            '<span>' + esc(t.name) + ' (' + t.count + ')</span>' +
+            '<span class="team-skill-badge">Skill Total: ' + t.skillTotal + '</span>' +
+          '</div>' +
+          '<ol class="team-list">' +
+            t.players.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') +
+          '</ol>' +
+        '</div>';
+      }
+
+      var autoHtml = '';
+      if (a.status === 'GROUPED') {
+        autoHtml = a.teams.map(renderTeamCard).join('');
+      } else {
+        autoHtml = '<div class="note n-amber">' + esc(a.message) + '</div>';
+      }
+      if (a.waitlist && a.waitlist.length) {
+        autoHtml += '<div class="roster-section-label">FIFO Waiting List (' + a.waitlist.length + ')</div>' +
+          '<ol class="team-list">' + a.waitlist.map(function (p) { return '<li>' + esc(p.name) + '</li>'; }).join('') + '</ol>';
+      }
+
+      var manualHtml = '';
+      if (mt.status === 'VALID') {
+        manualHtml = mt.teams.map(renderTeamCard).join('');
+      } else if (mt.status === 'NEEDS_REVIEW') {
+        manualHtml = '<div class="note n-red"><b>Manual roster needs review</b> — does not match current ACTIVE players.</div>' +
+          '<pre>' + esc(mt.text) + '</pre>';
+      } else {
+        manualHtml = '<div class="note n-muted">Not manually adjusted (admins can edit <b>Manual_Teams</b> in Google Sheets).</div>';
+      }
+
+      document.getElementById('sAdminTeams').innerHTML =
+        '<div class="card-header">' +
+          '<h2 class="card-title">🛡️ Admin · Team Split Overview</h2>' +
+        '</div>' +
+        '<div class="admin-banner">' +
+          'Auto Teams are generated by Snake Draft once open delay &amp; min players (' + r.minTeamPlayers + ') are met. ' +
+          'Admins can override final lineups in the <b>Team_Board → Manual_Teams</b> cell in Google Sheets.' +
+        '</div>' +
+        '<div class="roster-stats-row" style="margin-bottom:14px;">' +
+          '<span class="stat-pill">ACTIVE: ' + r.activeCount + '</span>' +
+          '<span class="stat-pill">WAITLIST: ' + r.waitlistCount + '</span>' +
+          '<span class="stat-pill">Teams: ' + r.teamCount + '</span>' +
+          '<span class="stat-pill">Per Team: ' + r.playersPerTeam + '</span>' +
+          '<span class="stat-pill">Capacity: ' + r.capacity + '</span>' +
+        '</div>' +
+        '<div class="admin-cols">' +
+          '<div><h3 style="margin:0 0 10px;font-size:0.96rem;">⚡ Auto-Generated Teams</h3>' + autoHtml + '</div>' +
+          '<div><h3 style="margin:0 0 10px;font-size:0.96rem;">✍️ Admin Manual Teams</h3>' + manualHtml + '</div>' +
+        '</div>';
+    }
+
+    function computeMatches(rawQuery) {
+      var q = String(rawQuery || '').trim().toLowerCase();
+      var recentMap = {};
+      state.recentEmails.forEach(function (r, idx) {
+        if (r && r.email) recentMap[r.email] = idx + 1;
+      });
+
+      var pool = state.directory.length ? state.directory.slice() : state.recentEmails.slice();
+      if (!q) {
+        var recents = [];
+        state.recentEmails.forEach(function (r) {
+          if (!r || !r.email) return;
+          var found = pool.filter(function (p) { return p.email === r.email; })[0];
+          recents.push(found || r);
+        });
+        if (recents.length) return recents.slice(0, 6);
+        return pool.slice(0, 6);
+      }
+
+      var matches = pool.filter(function (p) {
+        var em = (p.email || '').toLowerCase();
+        var nm = (p.name || '').toLowerCase();
+        return em.indexOf(q) !== -1 || nm.indexOf(q) !== -1;
+      });
+
+      matches.sort(function (a, b) {
+        var rA = recentMap[a.email] || 999;
+        var rB = recentMap[b.email] || 999;
+        if (rA !== rB) return rA - rB;
+        var aStarts = a.email.indexOf(q) === 0 || (a.name || '').toLowerCase().indexOf(q) === 0 ? 0 : 1;
+        var bStarts = b.email.indexOf(q) === 0 || (b.name || '').toLowerCase().indexOf(q) === 0 ? 0 : 1;
+        if (aStarts !== bStarts) return aStarts - bStarts;
+        return a.email < b.email ? -1 : 1;
+      });
+      return matches.slice(0, 8);
+    }
+
+    function updateAutocompleteUI(showDropdown) {
+      var dropEl = document.getElementById('acDropdown');
+      var errEl = document.getElementById('liveMatchError');
+      if (!dropEl || !errEl) return;
+
+      var m = state.data && state.data.sessionMeta;
+      if (!m || m.state !== 'OPEN' || state.busy) {
+        dropEl.className = 'ac-list';
+        dropEl.innerHTML = '';
+        errEl.innerHTML = '';
+        return;
+      }
+
+      var q = String(state.email || '').trim();
+      var recentSet = {};
+      state.recentEmails.forEach(function (r) { if (r && r.email) recentSet[r.email] = true; });
+
+      var matches = computeMatches(q);
+      state.acMatches = matches;
+      if (state.acIndex >= matches.length) state.acIndex = -1;
+
+      if (showDropdown && matches.length > 0 && !(state.profile && state.profile.ok && state.profile.email === q.toLowerCase())) {
+        state.acOpen = true;
+        dropEl.className = 'ac-list open';
+        dropEl.innerHTML = matches.map(function (item, idx) {
+          var savedBadge = recentSet[item.email] ? '<span class="ac-saved">Saved</span>' : '';
+          var displayName = item.name || item.email;
+          return '<div class="ac-item' + (idx === state.acIndex ? ' active' : '') + '" onmousedown="selectSuggestion(event, ' + idx + ')">' +
+            '<div class="ac-left">' +
+              '<span class="avatar">' + esc(initials(displayName)) + '</span>' +
+              '<div style="min-width:0;">' +
+                '<div class="ac-name">' + esc(displayName) + '</div>' +
+                '<div class="ac-email">' + esc(item.email) + '</div>' +
+              '</div>' +
+            '</div>' +
+            savedBadge +
+          '</div>';
+        }).join('');
+      } else {
+        state.acOpen = false;
+        dropEl.className = 'ac-list';
+        dropEl.innerHTML = '';
+      }
+
+      if (state.directoryLoaded && q.length >= 2 && matches.length === 0 && !(state.profile && state.profile.ok)) {
+        var formUrl = (state.data && state.data.profileFormUrl) || '#';
+        errEl.innerHTML =
+          '<div class="note n-red">' +
+            '<b>No user found</b> matching "' + esc(q) + '". ' +
+            '<b>First time here?</b> Register in the Player Profile once before signing up, then refresh this page.' +
+            '<div style="margin-top:8px;">' +
+              '<a class="profile-banner-link" href="' + esc(formUrl) + '" target="_blank" rel="noopener">Player Profile Form ↗</a>' +
+            '</div>' +
+          '</div>';
+      } else {
+        errEl.innerHTML = '';
+      }
+    }
+
+    function selectSuggestion(ev, idx) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      var chosen = state.acMatches[idx];
+      if (!chosen) return;
+      state.email = chosen.email;
+      state.acOpen = false;
+      state.acIndex = -1;
+      var el = document.getElementById('email');
+      if (el) el.value = chosen.email;
+      updateAutocompleteUI(false);
+      check();
+    }
+
+    function onEmailFocus() { updateAutocompleteUI(true); }
+
+    function onEmailBlur() {
+      setTimeout(function () {
+        state.acOpen = false;
+        var dropEl = document.getElementById('acDropdown');
+        if (dropEl) dropEl.className = 'ac-list';
+      }, 150);
+    }
+
+    function onEmailKeyDown(ev) {
+      if (state.acOpen && state.acMatches.length > 0) {
+        if (ev.key === 'ArrowDown') {
+          ev.preventDefault();
+          state.acIndex = (state.acIndex + 1) % state.acMatches.length;
+          updateAutocompleteUI(true);
+          return;
+        }
+        if (ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          state.acIndex = state.acIndex <= 0 ? state.acMatches.length - 1 : state.acIndex - 1;
+          updateAutocompleteUI(true);
+          return;
+        }
+        if (ev.key === 'Escape') {
+          state.acOpen = false;
+          updateAutocompleteUI(false);
+          return;
+        }
+        if (ev.key === 'Enter' && state.acIndex >= 0 && state.acMatches[state.acIndex]) {
+          ev.preventDefault();
+          selectSuggestion(null, state.acIndex);
+          return;
+        }
+      }
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        if (state.acMatches.length === 1 && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email.trim())) {
+          selectSuggestion(null, 0);
+        } else {
+          check();
+        }
+      }
+    }
+
+    function onEmailInput(val) {
+      state.email = val;
+      state.acIndex = -1;
+      var checkedEmail = state.profile && state.profile.email ? state.profile.email : '';
+      if (state.profile && val.trim().toLowerCase() !== checkedEmail) {
+        state.profile = null;
+        state.msg = '';
+        renderRegistration(state.data);
+        var el = document.getElementById('email');
+        if (el) {
+          el.focus();
+          try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
+        }
+      }
+      updateAutocompleteUI(true);
+    }
+
+    function clearInput() {
+      state.email = '';
+      state.profile = null;
+      state.msg = '';
+      state.acIndex = -1;
+      renderRegistration(state.data);
+      var el = document.getElementById('email');
+      if (el) {
+        el.focus();
+        updateAutocompleteUI(true);
+      }
+    }
+
+    function upsertDirectoryEntry(email, name) {
+      var clean = String(email || '').trim().toLowerCase();
+      if (!clean) return;
+      for (var i = 0; i < state.directory.length; i++) {
+        if (state.directory[i].email === clean) {
+          state.directory[i].name = name || state.directory[i].name;
+          return;
+        }
+      }
+      state.directory.push({ email: clean, name: name || clean });
+    }
+
+    function loadDirectoryAsync(forceFresh) {
+      if (typeof google === 'undefined' || !google.script || !google.script.run) return;
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (res && res.ok && Array.isArray(res.profiles)) {
+            state.directory = res.profiles;
+            state.directoryLoaded = true;
+            var activeEl = document.activeElement;
+            var emailEl = document.getElementById('email');
+            updateAutocompleteUI(Boolean(emailEl && activeEl === emailEl));
+          }
+        })
+        .getProfileDirectory(Boolean(forceFresh));
+    }
+
+    function run(fn, args, label, onOk) {
+      state.busy = true; state.busyLabel = label; state.msg = ''; state.acOpen = false; render();
+      var runner = google.script.run
+        .withSuccessHandler(function (res) { state.busy = false; state.busyLabel = ''; onOk(res); render(); })
+        .withFailureHandler(function (e) { state.busy = false; state.busyLabel = ''; state.msg = (e && e.message) || 'Request failed.'; render(); });
+      runner[fn].apply(runner, args);
+    }
+
+    function check() {
+      var el = document.getElementById('email');
+      state.email = (el ? el.value : state.email).trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email)) {
+        var m = computeMatches(state.email);
+        if (state.email.length >= 2 && m.length === 1) {
+          state.email = m[0].email;
+        } else {
+          state.msg = m.length === 0 && state.directoryLoaded
+            ? 'No user found matching "' + state.email + '". Please register in the Player Profile Form first.'
+            : 'Please pick a player from the dropdown or enter a valid email address.';
+          state.profile = null;
+          render();
+          return;
+        }
+      }
+      saveToLocalStorage(state.email, '');
+      run('checkProfile', [state.email, code()], 'check', function (res) {
+        state.profile = res;
+        if (res && res.ok && res.profile) {
+          saveToLocalStorage(res.email, res.profile.name);
+          upsertDirectoryEntry(res.email, res.profile.name);
+        } else if (!res.ok && res.code !== 'PROFILE_NOT_FOUND') {
+          state.msg = res.error;
+        }
+      });
+    }
+
+    function act(kind) {
+      var fn = kind === 'submit' ? 'submitRegistration' : 'cancelRegistration';
+      run(fn, [code(), state.email], kind, function (res) {
+        if (res.payload) state.data = res.payload;
+        if (!res.ok) { state.msg = res.error; return; }
+        if (state.profile) state.profile.regStatus = res.regStatus;
+        if (res.teamStatus === 'REBUILD_REQUIRED') state.msg = 'Registration saved. Team display will refresh shortly.';
+      });
+    }
+
+    function switchTo(c) {
+      run('getPageData', [c], 'switch', function (res) {
+        state.data = res;
+        state.profile = null;
+        autoCheckSavedEmailIfOpen();
+      });
+    }
+
+    function reload() {
+      loadDirectoryAsync(true);
+      switchTo(code());
+    }
+
+    function autoCheckSavedEmailIfOpen() {
+      var m = state.data && state.data.sessionMeta;
+      if (m && m.state === 'OPEN' && state.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email) && !state.profile) {
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+          check();
+        }
+      }
+    }
+
+    render();
+    loadDirectoryAsync(false);
+    autoCheckSavedEmailIfOpen();
+  </script>
+</body>
+</html>

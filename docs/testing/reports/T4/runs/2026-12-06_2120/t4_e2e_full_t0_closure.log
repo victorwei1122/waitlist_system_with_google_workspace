@@ -1,0 +1,21 @@
+
+> mgsa-pickup-soccer@1.6.8 test:e2e
+> playwright test
+
+
+Running 7 tests using 1 worker
+
+  ✓  1 tests/e2e/qa_e2e.spec.js:31:3 › T4 Live Google QA End-to-End Verification › J1: QA Player Web App loads with QA #envBadge and no Admin tab (5.0s)
+  ✓  2 tests/e2e/qa_e2e.spec.js:45:3 › T4 Live Google QA End-to-End Verification › J2 (AT-42, AT-44): Multi-context anonymous access and CLOSED/OPEN control states (2.4s)
+  ✓  3 tests/e2e/qa_e2e.spec.js:79:3 › T4 Live Google QA End-to-End Verification › J3: QA Admin Console (?page=admin) unlocks with PIN and shows Teams, Waitlist Replacement & Match Settings (5.3s)
+  ✓  4 tests/e2e/qa_e2e.spec.js:96:3 › T4 Live Google QA End-to-End Verification › J4 (AT-12, AT-14, AT-36): Controlled multi-player synthetic submit & concurrent browser requests (opt-in via E2E_RUN_MUTATIONS=1) (1.5m)
+  ✓  5 tests/e2e/qa_e2e.spec.js:228:3 › T4 Live Google QA End-to-End Verification › J5 (AT-33, AT-40): Live QA Sheets Range Protection on Manual_Teams & America/Toronto TimeZone (1.6s)
+  ✓  6 tests/e2e/qa_e2e.spec.js:248:3 › T4 Live Google QA End-to-End Verification › J6 (AT-44): Deterministic CLOSED QA session disables all player registration controls (opt-in via E2E_RUN_MUTATIONS=1) (19.6s)
+  ✓  7 tests/e2e/qa_e2e.spec.js:327:3 › T4 Live Google QA End-to-End Verification › J7 (AT-08, AT-09): Live anonymous QA Google Form submission for Parent & Child lands in Player Database Master [QA] (opt-in via E2E_RUN_MUTATIONS=1) (6.2s)
+
+  7 passed (2.2m)
+
+To open last HTML report run:
+
+  npx playwright show-report
+

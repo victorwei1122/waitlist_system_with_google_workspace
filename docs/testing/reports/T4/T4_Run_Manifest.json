@@ -2,32 +2,32 @@
   "project": "MGSA Pickup Soccer (waitlist_system_with_google_workspace)",
   "version": "1.6.8",
   "stage": "T4",
-  "run_id": "2026-12-06_1533",
-  "authorization": "User request 2026-12-06T15:30:05-05:00",
+  "run_id": "2026-12-06_2120",
+  "authorization": "User request 2026-12-06T21:17:53-05:00",
   "target_environment": "qa",
   "readiness_status": "SUFFICIENT",
   "readiness_decision": "PROCEED",
   "stage_status": "FULL_PASS",
   "local_regression_summary": {
     "status": "PASS",
-    "suites": 17,
-    "total": 40,
-    "passed": 40,
+    "suites": 18,
+    "total": 44,
+    "passed": 44,
     "failed": 0
   },
   "e2e_suite_summary": {
     "status": "PASS",
-    "total": 4,
-    "passed": 4,
+    "total": 7,
+    "passed": 7,
     "failed": 0,
     "skipped": 0,
-    "duration_seconds": 88.0,
-    "log_path": "docs/testing/reports/T4/runs/2026-12-06_1533/t4_e2e_mutations_output.log"
+    "duration_seconds": 132.0,
+    "log_path": "docs/testing/reports/T4/runs/2026-12-06_2120/t4_e2e_full_t0_closure.log"
   },
   "outputs": [
     "docs/testing/reports/T4/T4_E2E_Execution_Results.md",
     "docs/testing/reports/T4/T4_E2E_Test_Report.md",
     "docs/testing/reports/T4/T4_Run_Manifest.json",
-    "docs/testing/reports/T4/runs/2026-12-06_1533/t4_e2e_mutations_output.log"
+    "docs/testing/reports/T4/runs/2026-12-06_2120/t4_e2e_full_t0_closure.log"
   ]
 }

@@ -25,10 +25,13 @@ const APP = {
   MANUAL_TEAMS_EDITORS: [],
   MANUAL_PROTECTION_DESC: 'Manual_Teams — administrators only (TDD V1.6.8 §10.5)',
   ONE_TIME_GRACE_MS: 3 * 3600000,
+  DEFAULT_ROSTER_FREEZE_HOURS: 1,
+  PAYLOAD_CACHE_TTL_SEC: 10,
   SHEETS: {
     SCHEDULE: 'Schedule_Rules',
     REG: 'Registrations',
     BOARD: 'Team_Board',
+    AUDIT: 'Audit_Log',
   },
   SCHEDULE_HEADERS: [
     'Session_Code',
@@ -44,6 +47,7 @@ const APP = {
     'Team_Count_Threshold',
     'Default_Team_Count',
     'Team_Generation_Delay_Minutes',
+    'Roster_Freeze_Hours',
   ],
   REG_HEADERS: [
     'Cycle_Key',
@@ -65,14 +69,28 @@ const APP = {
     'All_Players',
     'Auto_Teams',
     'Manual_Teams',
+    'Final_Status',
+  ],
+  AUDIT_HEADERS: [
+    'Timestamp',
+    'Cycle_Key',
+    'Session_Code',
+    'Event_Type',
+    'Actor_Role',
+    'Target_Player_ID',
+    'Target_Email',
+    'Target_Name',
+    'Prev_Status',
+    'New_Status',
+    'Details',
   ],
   DEFAULT_SESSIONS: [
-    ['WED_PM', 'Wednesday Evening Pickup', true, 'TBD', 'Wed 19:30', 'Sun 09:30', 'Wed 16:30', 'Wed 17:30', 10, 12, 40, 2, 120],
-    ['SAT_AM', 'Saturday Morning Pickup', true, 'TBD', 'Sat 09:30', 'Wed 19:30', 'Sat 06:30', 'Sat 07:30', 10, 12, 40, 2, 120],
-    ['SUN_AM', 'Sunday Morning Pickup', true, 'TBD', 'Sun 09:30', 'Sat 09:30', 'Sun 06:30', 'Sun 07:30', 10, 12, 40, 2, 120],
+    ['WED_PM', 'Wednesday Evening Pickup', true, 'TBD', 'Wed 19:30', 'Sun 09:30', 'Wed 16:30', 'Wed 17:30', 10, 12, 40, 2, 120, 1],
+    ['SAT_AM', 'Saturday Morning Pickup', true, 'TBD', 'Sat 09:30', 'Wed 19:30', 'Sat 06:30', 'Sat 07:30', 10, 12, 40, 2, 120, 1],
+    ['SUN_AM', 'Sunday Morning Pickup', true, 'TBD', 'Sun 09:30', 'Sat 09:30', 'Sun 06:30', 'Sun 07:30', 10, 12, 40, 2, 120, 1],
     // Example ad-hoc one-time session (disabled by default — edit dates & check Enabled to use).
     ['THU_SPECIAL', 'Thursday Special (Ad-Hoc Example)', false, 'TBD',
-      '2026-12-07 09:00', '2026-12-07 09:00', '2026-12-10 17:00', '2026-12-10 18:00', 10, 12, 40, 2, 120],
+      '2026-12-07 09:00', '2026-12-07 09:00', '2026-12-10 17:00', '2026-12-10 18:00', 10, 12, 40, 2, 120, 1],
   ],
   LEGACY_SHEETS: [
     'Settings', 'Live Roster', 'Live Teams', 'Attendance Archive', 'Session Summary',
@@ -270,6 +288,7 @@ function setupInternal_(ss) {
   ensureSheet_(ss, APP.SHEETS.SCHEDULE, APP.SCHEDULE_HEADERS, APP.DEFAULT_SESSIONS, report);
   ensureSheet_(ss, APP.SHEETS.REG, APP.REG_HEADERS, [], report);
   ensureSheet_(ss, APP.SHEETS.BOARD, APP.BOARD_HEADERS, [], report);
+  ensureSheet_(ss, APP.SHEETS.AUDIT, APP.AUDIT_HEADERS, [], report);
   removeLegacySheets_(ss, report);
   removeAllTriggers_(report);
   protectManualTeams_(ss, report);
@@ -281,9 +300,36 @@ function setupInternal_(ss) {
 // BACKEND API CONTRACT (§14)
 // ============================================================================
 
+function getPayloadCacheKey_(sessionCode) {
+  try {
+    if (typeof CacheService === 'undefined') return null;
+    const cache = CacheService.getScriptCache();
+    const ver = cache.get('MGSA_PAYLOAD_VER') || '0';
+    return 'MGSA_PAGE_' + ver + '_' + String(sessionCode || 'AUTO').trim().toUpperCase();
+  } catch (_) {
+    return null;
+  }
+}
+
+function invalidatePayloadCache_() {
+  try {
+    if (typeof CacheService === 'undefined') return;
+    CacheService.getScriptCache().put('MGSA_PAYLOAD_VER', String(Date.now()), 3600);
+  } catch (_) {}
+}
+
 /** §14.1 Page Initialization: GET /exec?session=SAT_AM */
 function getPageData(sessionCode, optNow) {
   try {
+    const useCache = !optNow && typeof CacheService !== 'undefined';
+    const cacheKey = useCache ? getPayloadCacheKey_(sessionCode) : null;
+    if (cacheKey) {
+      const hit = CacheService.getScriptCache().get(cacheKey);
+      if (hit) {
+        try { return JSON.parse(hit); } catch (_) {}
+      }
+    }
+
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const now = nowMs_(optNow);
     const sessions = loadSessions_(ss, now);
@@ -295,7 +341,24 @@ function getPageData(sessionCode, optNow) {
       return err_('SCHEDULE_CONFIG_ERROR', item.win.error);
     }
     const synced = ensureBoardUpToDate_(ss, item, now);
-    return buildPayload_(ss, sessions, item, now, synced ? synced.regs : null, synced ? synced.manualText : undefined);
+    const payload = buildPayload_(
+      ss,
+      sessions,
+      item,
+      now,
+      synced ? synced.regs : null,
+      synced ? synced.manualText : undefined,
+      synced ? synced.finalStatus : undefined
+    );
+    if (cacheKey && payload && payload.ok) {
+      try {
+        const serialized = JSON.stringify(payload);
+        if (serialized.length < 95000) {
+          CacheService.getScriptCache().put(cacheKey, serialized, APP.PAYLOAD_CACHE_TTL_SEC);
+        }
+      } catch (_) {}
+    }
+    return payload;
   } catch (e) {
     logError_('getPageData', 'SERVER_ERROR', sessionCode, '', e);
     return err_('SERVER_ERROR', 'Unable to load activity data. Please refresh.');
@@ -322,7 +385,7 @@ function checkProfile(rawEmail, sessionCode, optNow) {
     const item = chooseSession_(loadSessions_(ss, now), sessionCode, now);
     if (item && item.win.ok) {
       sessionState = item.win.state;
-      regStatus = getRegStatus_(readRegistrations_(ss), item.win.cycleKey, item.rule.sessionCode, email);
+      regStatus = getRegStatus_(readRegistrations_(ss), item.win.cycleKey, item.rule.sessionCode, email, item.win.tOpen);
     }
   } catch (e) {
     logError_('checkProfile', 'SERVER_ERROR', sessionCode, '', e);
@@ -462,9 +525,11 @@ function buildAdminDataInternal_(ss, sessionCode, now) {
       teamCountThreshold: r.teamCountThreshold,
       defaultTeamCount: r.defaultTeamCount,
       teamGenerationDelayMinutes: r.teamGenerationDelayMinutes,
+      rosterFreezeHours: r.rosterFreezeHours,
       computedState: w.ok ? w.state : 'ERROR',
       computedCycleKey: w.ok ? w.cycleKey : '',
       computedEventDisplay: w.ok ? w.eventDisplay : w.error,
+      computedFreezeDisplay: w.ok ? w.freezeDisplay : '',
     };
   });
 
@@ -486,7 +551,15 @@ function buildAdminDataInternal_(ss, sessionCode, now) {
   const rawManualTeams = String(
     (boardState ? boardState.manualText : readManualTeams_(ss, item.win.cycleKey, item.rule.sessionCode)) || ''
   );
-  const pageData = buildPayload_(ss, sessions, item, now, regs, rawManualTeams);
+  const pageData = buildPayload_(
+    ss,
+    sessions,
+    item,
+    now,
+    regs,
+    rawManualTeams,
+    boardState ? boardState.finalStatus : undefined
+  );
 
   const cycleRows = regs.rows.filter(function (r) {
     return r.v.Cycle_Key === item.win.cycleKey && r.v.Session_Code === item.rule.sessionCode;
@@ -521,16 +594,32 @@ function buildAdminDataInternal_(ss, sessionCode, now) {
       };
     });
 
+  const finalStatus = boardState && boardState.finalStatus !== undefined
+    ? boardState.finalStatus
+    : readBoardFinalStatus_(ss, item.win.cycleKey, item.rule.sessionCode);
+  const rosterPhase = getRosterPhase(item.win, item.rule, finalStatus, now);
+  const auditLog = readAuditLog_(ss, item.win.cycleKey, item.rule.sessionCode, 100);
+  const noShowEmails = [];
+  auditLog.forEach(function (ev) {
+    if (ev.eventType === 'NO_SHOW_RECORDED' && ev.email && noShowEmails.indexOf(ev.email) === -1) {
+      noShowEmails.push(ev.email);
+    }
+  });
   return {
     ok: true,
     env: getEnvName_(),
     hasActiveSession: true,
     lateCancelPhase: getLateCancellationPhase(item.win, now),
+    finalStatus: finalStatus,
+    rosterPhase: rosterPhase,
+    isFrozen: isRosterFrozen_(item.win, item.rule, now),
     pageData: pageData,
     activePlayers: activePlayers,
     waitlistPlayers: waitlistPlayers,
     rawManualTeams: rawManualTeams,
     scheduleRules: scheduleRules,
+    auditLog: auditLog,
+    noShowEmails: noShowEmails,
   };
 }
 
@@ -568,6 +657,13 @@ function adminSaveManualTeams(pin, sessionCode, manualText, optNow) {
     if (!item || !item.win.ok) {
       return err_('SCHEDULE_CONFIG_ERROR', 'Target session is unavailable.');
     }
+    if (isRosterFrozen_(item.win, item.rule, now)) {
+      appendAuditLog_(ss, {
+        nowMs: now, cycleKey: item.win.cycleKey, sessionCode: item.rule.sessionCode,
+        eventType: 'ROSTER_FROZEN_REJECTED', actorRole: 'ADMIN', details: 'adminSaveManualTeams blocked after freeze',
+      });
+      return err_('ROSTER_FROZEN', 'Roster is frozen ' + item.win.rosterFreezeHours + ' hour(s) before kickoff. Manual team edits are locked.');
+    }
 
     const sheet = ss.getSheetByName(APP.SHEETS.BOARD);
     const map = headerMap_(sheet);
@@ -588,6 +684,14 @@ function adminSaveManualTeams(pin, sessionCode, manualText, optNow) {
 
     const cleaned = String(manualText == null ? '' : manualText).replace(/\r\n/g, '\n').trim();
     sheet.getRange(row, map.Manual_Teams).setValue(cleaned);
+    if (!cleaned) {
+      writeBoardFinalStatus_(ss, item.win.cycleKey, item.rule.sessionCode, '');
+    }
+    appendAuditLog_(ss, {
+      nowMs: now, cycleKey: item.win.cycleKey, sessionCode: item.rule.sessionCode,
+      eventType: 'MANUAL_TEAMS_UPDATED', actorRole: 'ADMIN',
+      details: cleaned ? 'Saved manual team override' : 'Cleared manual team override',
+    });
     flushSafely_();
 
     return buildAdminDataInternal_(ss, item.rule.sessionCode, now);
@@ -599,14 +703,81 @@ function adminSaveManualTeams(pin, sessionCode, manualText, optNow) {
   }
 }
 
+/**
+ * Marks current teams (Manual_Teams if valid, otherwise current Auto_Teams snapshot) as FINALIZED,
+ * opening the pre-freeze Vacancy Claiming window for existing WAITLIST players (FCFS).
+ */
+function adminFinalizeTeams(pin, sessionCode, optNow) {
+  if (!verifyAdminPin_(pin)) {
+    return err_('UNAUTHORIZED', 'Invalid admin passcode.');
+  }
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
+    return err_('LOCK_TIMEOUT', 'System busy. Please retry.');
+  }
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const now = nowMs_(optNow);
+    const sessions = loadSessions_(ss, now);
+    const item = findSession_(sessions, sessionCode) || chooseSession_(sessions, sessionCode, now);
+    if (!item || !item.win.ok) {
+      return err_('SCHEDULE_CONFIG_ERROR', 'Target session is unavailable.');
+    }
+    if (isRosterFrozen_(item.win, item.rule, now)) {
+      appendAuditLog_(ss, {
+        nowMs: now, cycleKey: item.win.cycleKey, sessionCode: item.rule.sessionCode,
+        eventType: 'ROSTER_FROZEN_REJECTED', actorRole: 'ADMIN', details: 'adminFinalizeTeams blocked after freeze',
+      });
+      return err_('ROSTER_FROZEN', 'Roster is frozen ' + item.win.rosterFreezeHours + ' hour(s) before kickoff.');
+    }
+
+    const regs = readRegistrations_(ss);
+    const cycleRows = regs.rows.filter(function (r) {
+      return r.v.Cycle_Key === item.win.cycleKey && r.v.Session_Code === item.rule.sessionCode;
+    });
+    const active = cycleRows.filter(function (r) { return r.v.Status === 'ACTIVE'; }).map(toPlayerObj_).sort(comparePlayerFirst_);
+    const waitlist = cycleRows.filter(function (r) { return r.v.Status === 'WAITLIST'; }).map(toPlayerObj_).sort(comparePlayerWaitlist_);
+    const rawManual = readManualTeams_(ss, item.win.cycleKey, item.rule.sessionCode);
+    const frozenTeams = getCurrentFrozenTeams_(rawManual, active, waitlist, item.rule, item.win, now);
+    if (!frozenTeams || !frozenTeams.length) {
+      return err_('NO_TEAMS', 'Cannot finalize teams: no grouped teams available yet.');
+    }
+
+    writeBoardManualColumn_(ss, item.win.cycleKey, item.rule.sessionCode, serializeTeamsToManualText_(frozenTeams));
+    writeBoardFinalStatus_(ss, item.win.cycleKey, item.rule.sessionCode, 'FINALIZED');
+    appendAuditLog_(ss, {
+      nowMs: now, cycleKey: item.win.cycleKey, sessionCode: item.rule.sessionCode,
+      eventType: 'TEAMS_FINALIZED', actorRole: 'ADMIN',
+      newStatus: 'FINALIZED', details: 'Finalized ' + frozenTeams.length + ' teams (' + active.length + ' ACTIVE, ' + waitlist.length + ' WAITLIST)',
+    });
+    flushSafely_();
+    return buildAdminDataInternal_(ss, item.rule.sessionCode, now);
+  } catch (e) {
+    logError_('adminFinalizeTeams', 'SERVER_ERROR', sessionCode, '', e);
+    return err_('SERVER_ERROR', (e && e.message) || 'Failed to finalize teams.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function adminRebuildTeams(pin, sessionCode, optNow) {
   if (!verifyAdminPin_(pin)) {
     return err_('UNAUTHORIZED', 'Invalid admin passcode.');
   }
-  const reb = rebuildTeams(sessionCode, '', optNow);
-  if (!reb.ok) return reb;
+  const now = nowMs_(optNow);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  return buildAdminDataInternal_(ss, sessionCode, nowMs_(optNow));
+  const sessions = loadSessions_(ss, now);
+  const item = findSession_(sessions, sessionCode) || chooseSession_(sessions, sessionCode, now);
+  if (item && item.win.ok && isRosterFrozen_(item.win, item.rule, now)) {
+    appendAuditLog_(ss, {
+      nowMs: now, cycleKey: item.win.cycleKey, sessionCode: item.rule.sessionCode,
+      eventType: 'ROSTER_FROZEN_REJECTED', actorRole: 'ADMIN', details: 'adminRebuildTeams blocked after freeze',
+    });
+    return err_('ROSTER_FROZEN', 'Roster is frozen ' + item.win.rosterFreezeHours + ' hour(s) before kickoff.');
+  }
+  const reb = rebuildTeams(sessionCode, '', now);
+  if (!reb.ok) return reb;
+  return buildAdminDataInternal_(ss, sessionCode, now);
 }
 
 function adminSaveScheduleRule(pin, ruleInput, optNow) {
@@ -641,8 +812,16 @@ function adminSaveScheduleRule(pin, ruleInput, optNow) {
   if (!Number.isInteger(teamCountThreshold) || teamCountThreshold < 4) {
     return err_('SCHEDULE_CONFIG_ERROR', 'Team_Count_Threshold must be an integer >= 4.');
   }
+  const rosterFreezeHours =
+    input.rosterFreezeHours === '' || input.rosterFreezeHours === undefined || input.rosterFreezeHours === null
+      ? APP.DEFAULT_ROSTER_FREEZE_HOURS
+      : Number(input.rosterFreezeHours);
+
   if (!isFinite(delayMinutes) || delayMinutes < 0) {
     return err_('SCHEDULE_CONFIG_ERROR', 'Team_Generation_Delay_Minutes must be >= 0.');
+  }
+  if (!isFinite(rosterFreezeHours) || rosterFreezeHours < 0) {
+    return err_('SCHEDULE_CONFIG_ERROR', 'Roster_Freeze_Hours must be >= 0.');
   }
 
   const candidateRule = {
@@ -659,6 +838,7 @@ function adminSaveScheduleRule(pin, ruleInput, optNow) {
     teamCountThreshold: teamCountThreshold,
     defaultTeamCount: defaultTeamCount,
     teamGenerationDelayMinutes: delayMinutes,
+    rosterFreezeHours: rosterFreezeHours,
   };
 
   const now = nowMs_(optNow);
@@ -706,7 +886,11 @@ function adminSaveScheduleRule(pin, ruleInput, optNow) {
       teamCountThreshold,
       defaultTeamCount,
       delayMinutes,
+      rosterFreezeHours,
     ];
+    if (!map.Roster_Freeze_Hours) {
+      sheet.getRange(1, 14).setValue('Roster_Freeze_Hours');
+    }
     sheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
     sheet.getRange(targetRow, 5, 1, 4).setNumberFormat('@');
     sheet.getRange(targetRow, 3, 1, 1).insertCheckboxes();
@@ -763,6 +947,14 @@ function adminDropPlayer(pin, sessionCode, rawEmail, optNow) {
     if (!item || !item.win.ok) {
       return err_('SCHEDULE_CONFIG_ERROR', 'Target session is unavailable.');
     }
+    if (isRosterFrozen_(item.win, item.rule, now)) {
+      appendAuditLog_(ss, {
+        nowMs: now, cycleKey: item.win.cycleKey, sessionCode: item.rule.sessionCode,
+        eventType: 'ROSTER_FROZEN_REJECTED', actorRole: 'ADMIN', targetEmail: email,
+        details: 'adminDropPlayer blocked after freeze',
+      });
+      return err_('ROSTER_FROZEN', 'Roster is frozen ' + item.win.rosterFreezeHours + ' hour(s) before kickoff.');
+    }
 
     const regs = readRegistrations_(ss);
     const matches = regs.rows.filter(function (r) {
@@ -773,12 +965,13 @@ function adminDropPlayer(pin, sessionCode, rawEmail, optNow) {
     }
 
     const latePhase = getLateCancellationPhase(item.win, now);
+    const finalStatus = readBoardFinalStatus_(ss, item.win.cycleKey, item.rule.sessionCode);
     const wasActive = matches[0].v.Status === 'ACTIVE';
+    const prevStatus = matches[0].v.Status;
 
-    if (latePhase !== 'NORMAL' && wasActive) {
-      // Within 1 hour of kickoff (CLOSED): automatic waitlist pulling is stopped.
-      // Freeze existing teams, release only the dropped spot, and let waitlist players
-      // claim the spot in the WhatsApp group.
+    if ((latePhase !== 'NORMAL' || finalStatus === 'FINALIZED') && wasActive) {
+      // Closed or Finalized: freeze existing teams, release the dropped spot as [VACANT] (if finalized)
+      // or remove without reshuffling, and do NOT auto-pull from waitlist.
       const cycleRowsBefore = regs.rows.filter(function (r) {
         return r.v.Cycle_Key === item.win.cycleKey && r.v.Session_Code === item.rule.sessionCode;
       });
@@ -799,10 +992,25 @@ function adminDropPlayer(pin, sessionCode, rawEmail, optNow) {
         Updated_At: new Date(now),
       });
 
-      if (frozenTeams && frozenTeams.length) {
+      if (finalStatus === 'FINALIZED' && rawManual) {
+        const updatedManual = replacePlayerWithVacantInManualText_(rawManual, email);
+        writeBoardManualColumn_(ss, item.win.cycleKey, item.rule.sessionCode, updatedManual);
+        appendAuditLog_(ss, {
+          nowMs: now, cycleKey: item.win.cycleKey, sessionCode: item.rule.sessionCode,
+          eventType: 'VACANCY_OPENED', actorRole: 'ADMIN',
+          playerId: matches[0].v.Player_ID, targetEmail: email, targetName: matches[0].v.Preferred_Name,
+          prevStatus: prevStatus, newStatus: 'CANCELLED', details: 'Admin drop opened [VACANT] slot on finalized team',
+        });
+      } else if (frozenTeams && frozenTeams.length) {
         const result = assignLateReplacements(frozenTeams, [email], []);
         writeBoardManualColumn_(ss, item.win.cycleKey, item.rule.sessionCode, serializeTeamsToManualText_(result.teams));
       }
+      appendAuditLog_(ss, {
+        nowMs: now, cycleKey: item.win.cycleKey, sessionCode: item.rule.sessionCode,
+        eventType: 'ADMIN_DROP', actorRole: 'ADMIN',
+        playerId: matches[0].v.Player_ID, targetEmail: email, targetName: matches[0].v.Preferred_Name,
+        prevStatus: prevStatus, newStatus: 'CANCELLED', details: 'Dropped in frozen/finalized mode',
+      });
       const activeAfter = activeBefore.filter(function (p) { return p.email !== email; });
       const autoAfter = evaluateAutoTeams(activeAfter, waitlistBefore, item.rule, item.win, now);
       writeBoardAutoColumns_(
@@ -822,6 +1030,12 @@ function adminDropPlayer(pin, sessionCode, rawEmail, optNow) {
       Status: 'CANCELLED',
       Queue_Entered_At: '',
       Updated_At: new Date(now),
+    });
+    appendAuditLog_(ss, {
+      nowMs: now, cycleKey: item.win.cycleKey, sessionCode: item.rule.sessionCode,
+      eventType: 'ADMIN_DROP', actorRole: 'ADMIN',
+      playerId: matches[0].v.Player_ID, targetEmail: email, targetName: matches[0].v.Preferred_Name,
+      prevStatus: prevStatus, newStatus: 'CANCELLED', details: 'Dropped during OPEN window',
     });
 
     const profiles = loadProfiles_(true);
@@ -866,6 +1080,14 @@ function adminLateCancelReplace(pin, sessionCode, rawDroppedEmails, rawConfirmed
     const item = findSession_(sessions, sessionCode) || chooseSession_(sessions, sessionCode, now);
     if (!item || !item.win.ok) {
       return err_('SCHEDULE_CONFIG_ERROR', 'Target session is unavailable.');
+    }
+    if (isRosterFrozen_(item.win, item.rule, now)) {
+      appendAuditLog_(ss, {
+        nowMs: now, cycleKey: item.win.cycleKey, sessionCode: item.rule.sessionCode,
+        eventType: 'ROSTER_FROZEN_REJECTED', actorRole: 'ADMIN',
+        details: 'adminLateCancelReplace blocked after freeze',
+      });
+      return err_('ROSTER_FROZEN', 'Roster is frozen ' + item.win.rosterFreezeHours + ' hour(s) before kickoff.');
     }
 
     const latePhase = getLateCancellationPhase(item.win, now);
@@ -1037,7 +1259,7 @@ function adminUpdateSkillAudit(pin, rawEmail, rawSkillAudit, optNow) {
     resetProfileCacheForTests_();
     try {
       if (typeof CacheService !== 'undefined') {
-        CacheService.getScriptCache().put('PROFILE_MASTER_CACHE_V1', '', 1);
+        CacheService.getScriptCache().remove(PROFILE_CACHE_KEY_);
       }
     } catch (_) {}
 
@@ -1058,11 +1280,61 @@ function adminUpdateSkillAudit(pin, rawEmail, rawSkillAudit, optNow) {
         profiles.ok ? profiles : null,
         'SKILL_AUDIT'
       );
+      flushSafely_();
     }
     return buildAdminDataInternal_(ss, '', now);
   } catch (e) {
     logError_('adminUpdateSkillAudit', 'SERVER_ERROR', '', '', e);
     return err_('SERVER_ERROR', (e && e.message) || 'Failed to update Skill_Level_Audit.');
+  }
+}
+
+/**
+ * Records a No-Show accountability entry in Audit_Log for an ACTIVE player.
+ * Allowed after Roster Freeze / Kickoff without altering the frozen roster.
+ */
+function adminRecordNoShow(pin, sessionCode, rawEmail, rawNote, optNow) {
+  if (!verifyAdminPin_(pin)) {
+    return err_('UNAUTHORIZED', 'Invalid admin passcode.');
+  }
+  const email = normalizeEmail(rawEmail);
+  if (!isValidEmail(email)) {
+    return err_('INVALID_EMAIL', 'Invalid player email.');
+  }
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const now = nowMs_(optNow);
+    const sessions = loadSessions_(ss, now);
+    const item = findSession_(sessions, sessionCode) || chooseSession_(sessions, sessionCode, now);
+    if (!item || !item.win.ok) {
+      return err_('SCHEDULE_CONFIG_ERROR', 'Target session is unavailable.');
+    }
+    const regs = readRegistrations_(ss);
+    const match = regs.rows.filter(function (r) {
+      return r.v.Cycle_Key === item.win.cycleKey && r.v.Session_Code === item.rule.sessionCode && r.v.Email === email;
+    })[0];
+    const playerId = match ? match.v.Player_ID : '';
+    const playerName = match ? match.v.Preferred_Name : email;
+    const prevStatus = match ? match.v.Status : 'NONE';
+    const note = String(rawNote || '').trim();
+    appendAuditLog_(ss, {
+      nowMs: now,
+      cycleKey: item.win.cycleKey,
+      sessionCode: item.rule.sessionCode,
+      eventType: 'NO_SHOW_RECORDED',
+      actorRole: 'ADMIN',
+      playerId: playerId,
+      targetEmail: email,
+      targetName: playerName,
+      prevStatus: prevStatus,
+      newStatus: 'NO_SHOW',
+      details: note || 'Marked No-Show by admin',
+    });
+    flushSafely_();
+    return buildAdminDataInternal_(ss, item.rule.sessionCode, now);
+  } catch (e) {
+    logError_('adminRecordNoShow', 'SERVER_ERROR', sessionCode, '', e);
+    return err_('SERVER_ERROR', (e && e.message) || 'Failed to record No-Show.');
   }
 }
 
@@ -1097,12 +1369,78 @@ function mutateRegistration_(action, sessionCode, rawEmail, optNow) {
     const cycleKey = win.cycleKey;
     const code = rule.sessionCode;
 
+    if (isRosterFrozen_(win, rule, now)) {
+      appendAuditLog_(ss, {
+        nowMs: now, cycleKey: cycleKey, sessionCode: code,
+        eventType: 'ROSTER_FROZEN_REJECTED', actorRole: 'PLAYER', targetEmail: email,
+        details: action + ' blocked after freeze (' + win.freezeDisplay + ')',
+      });
+      return err_('ROSTER_FROZEN', 'Roster is frozen ' + win.rosterFreezeHours + ' hour(s) before kickoff (' + win.freezeDisplay + '). No further changes are allowed.', {
+        payload: buildPayload_(ss, sessions, item, now),
+      });
+    }
+
     if (win.state === 'PENDING') {
       return err_('REGISTRATION_NOT_OPEN', 'Registration opens at ' + win.openDisplay + '.', {
         payload: buildPayload_(ss, sessions, item, now),
       });
     }
+
+    const finalStatus = readBoardFinalStatus_(ss, cycleKey, code);
     if (win.state !== 'OPEN') {
+      // Allow ACTIVE player self-cancellation during VACANCY_OPEN (FINALIZED and before Freeze)
+      // to open a [VACANT] slot for existing WAITLIST players to claim FCFS.
+      if (action === 'CANCEL' && finalStatus === 'FINALIZED') {
+        const regsVac = readRegistrations_(ss);
+        const mVac = regsVac.rows.filter(function (r) {
+          return r.v.Cycle_Key === cycleKey && r.v.Session_Code === code && r.v.Email === email;
+        });
+        if (!mVac.length || mVac[0].v.Status !== 'ACTIVE') {
+          return err_('NOT_REGISTERED', 'Only currently ACTIVE players can release a finalized team spot.', {
+            payload: buildPayload_(ss, sessions, item, now, regsVac),
+          });
+        }
+        const rowVac = mVac[0];
+        updateRegRow_(regsVac, rowVac, {
+          Status: 'CANCELLED',
+          Queue_Entered_At: '',
+          Updated_At: new Date(now),
+        });
+        const rawManualVac = readManualTeams_(ss, cycleKey, code);
+        const updatedManualVac = replacePlayerWithVacantInManualText_(rawManualVac, email);
+        writeBoardManualColumn_(ss, cycleKey, code, updatedManualVac);
+
+        const cycleRowsVac = regsVac.rows.filter(function (r) {
+          return r.v.Cycle_Key === cycleKey && r.v.Session_Code === code;
+        });
+        const activeVac = cycleRowsVac.filter(function (r) { return r.v.Status === 'ACTIVE'; }).map(toPlayerObj_).sort(comparePlayerFirst_);
+        const waitVac = cycleRowsVac.filter(function (r) { return r.v.Status === 'WAITLIST'; }).map(toPlayerObj_).sort(comparePlayerWaitlist_);
+        const autoVac = evaluateAutoTeams(activeVac, waitVac, rule, win, now);
+        writeBoardAutoColumns_(ss, cycleKey, code, formatAllPlayersText_(activeVac, waitVac), formatAutoTeamsText_(autoVac));
+
+        appendAuditLog_(ss, {
+          nowMs: now, cycleKey: cycleKey, sessionCode: code,
+          eventType: 'REGISTRATION_CANCELLED', actorRole: 'PLAYER',
+          playerId: rowVac.v.Player_ID, targetEmail: email, targetName: rowVac.v.Preferred_Name,
+          prevStatus: 'ACTIVE', newStatus: 'CANCELLED', details: 'Self-cancelled after teams finalized',
+        });
+        appendAuditLog_(ss, {
+          nowMs: now, cycleKey: cycleKey, sessionCode: code,
+          eventType: 'VACANCY_OPENED', actorRole: 'PLAYER',
+          playerId: rowVac.v.Player_ID, targetEmail: email, targetName: rowVac.v.Preferred_Name,
+          prevStatus: 'ACTIVE', newStatus: 'VACANT', details: 'Opened [VACANT] slot for waitlist FCFS claim',
+        });
+        flushSafely_();
+        return {
+          ok: true,
+          action: 'CANCEL',
+          registrationStatus: 'SUCCESS',
+          teamStatus: 'OK',
+          vacancyOpened: true,
+          regStatus: 'CANCELLED',
+          payload: buildPayload_(ss, sessions, item, now, regsVac, updatedManualVac),
+        };
+      }
       return err_('REGISTRATION_CLOSED', 'Registration Closed (' + win.closeDisplay + ').', {
         payload: buildPayload_(ss, sessions, item, now),
       });
@@ -1163,7 +1501,8 @@ function mutateRegistration_(action, sessionCode, rawEmail, optNow) {
           };
           appendRow_(regs, newValues);
         } else {
-          updateRegRow_(regs, existing, {
+          const prevFirstMs = toEpochMs_(existing.v.First_Submitted_At);
+          const reusePatch = {
             Player_ID: p.playerId,
             Preferred_Name: p.name,
             Age_Group: p.ageGroup,
@@ -1172,9 +1511,23 @@ function mutateRegistration_(action, sessionCode, rawEmail, optNow) {
             Status: nextStatus,
             Queue_Entered_At: queueDate,
             Updated_At: nowDate,
-          });
+          };
+          // If the cancelled row predates the current registration window, reset First_Submitted_At
+          // so stale pre-open cancellations never jump ahead of fresh open-window registrants.
+          if (!prevFirstMs || prevFirstMs < win.tOpen) {
+            reusePatch.First_Submitted_At = nowDate;
+          }
+          updateRegRow_(regs, existing, reusePatch);
         }
         mutationKind = 'SUBMIT';
+        appendAuditLog_(ss, {
+          nowMs: now, cycleKey: cycleKey, sessionCode: code,
+          eventType: nextStatus === 'WAITLIST' ? 'WAITLIST_ADDED' : 'REGISTRATION_CONFIRMED',
+          actorRole: 'PLAYER',
+          playerId: p.playerId, targetEmail: email, targetName: p.name,
+          prevStatus: existing ? existing.v.Status : 'NONE', newStatus: nextStatus,
+          details: 'Player submitted registration',
+        });
       } else {
         // Already ACTIVE or WAITLIST: idempotent (§7.6)
         mutationKind = 'IDEMPOTENT';
@@ -1182,12 +1535,20 @@ function mutateRegistration_(action, sessionCode, rawEmail, optNow) {
     } else if (action === 'CANCEL') {
       if (existing && (existing.v.Status === 'ACTIVE' || existing.v.Status === 'WAITLIST')) {
         const wasActive = existing.v.Status === 'ACTIVE';
+        const prevSt = existing.v.Status;
         updateRegRow_(regs, existing, {
           Status: 'CANCELLED',
           Queue_Entered_At: '',
           Updated_At: nowDate,
         });
         mutationKind = wasActive ? 'CANCEL_ACTIVE' : 'CANCEL_WAITLIST';
+        appendAuditLog_(ss, {
+          nowMs: now, cycleKey: cycleKey, sessionCode: code,
+          eventType: 'REGISTRATION_CANCELLED', actorRole: 'PLAYER',
+          playerId: existing.v.Player_ID, targetEmail: email, targetName: existing.v.Preferred_Name,
+          prevStatus: prevSt, newStatus: 'CANCELLED',
+          details: 'Player cancelled during OPEN window',
+        });
       }
     }
 
@@ -1200,6 +1561,7 @@ function mutateRegistration_(action, sessionCode, rawEmail, optNow) {
       logError_('mutateRegistration_', 'TEAM_BOARD_ERROR', code, cycleKey, e);
     }
     flushSafely_();
+    invalidatePayloadCache_();
 
     return {
       ok: true,
@@ -1207,7 +1569,7 @@ function mutateRegistration_(action, sessionCode, rawEmail, optNow) {
       registrationStatus: 'SUCCESS',
       teamStatus: teamStatus,
       regStatus: getRegStatus_(regs, cycleKey, code, email),
-      payload: buildPayload_(ss, sessions, item, now, regs, manualText),
+      payload: buildPayload_(ss, sessions, item, now, regs, manualText, finalStatus),
     };
   } finally {
     lock.releaseLock();
@@ -1275,6 +1637,13 @@ function reconcileAndRebuildInternal_(ss, regs, rule, win, cycleKey, nowMs, prof
           Updated_At: nowDate,
         }, true);
         activeRows.push(w);
+        appendAuditLog_(ss, {
+          nowMs: nowMs, cycleKey: cycleKey, sessionCode: code,
+          eventType: 'WAITLIST_PROMOTED', actorRole: 'SYSTEM',
+          playerId: w.v.Player_ID, targetEmail: w.v.Email, targetName: w.v.Preferred_Name,
+          prevStatus: 'WAITLIST', newStatus: 'ACTIVE',
+          details: 'FIFO waitlist auto-promotion (' + triggerKind + ')',
+        });
       }
     }
 
@@ -1323,7 +1692,7 @@ function reconcileAndRebuildInternal_(ss, regs, rule, win, cycleKey, nowMs, prof
 // PAYLOAD BUILDER (§11, §14.1)
 // ============================================================================
 
-function buildPayload_(ss, sessions, item, nowMs, optRegs, optManualText) {
+function buildPayload_(ss, sessions, item, nowMs, optRegs, optManualText, optFinalStatus) {
   const rule = item.rule;
   const win = item.win;
   const regs = optRegs || readRegistrations_(ss);
@@ -1350,6 +1719,9 @@ function buildPayload_(ss, sessions, item, nowMs, optRegs, optManualText) {
   const auto = evaluateAutoTeams(active, waitlist, rule, win, nowMs);
   const manualCell = optManualText !== undefined ? optManualText : readManualTeams_(ss, win.cycleKey, rule.sessionCode);
   const manual = validateManualTeams(manualCell, active, capInfo.teamCount);
+  const finalStatus = optFinalStatus !== undefined ? optFinalStatus : readBoardFinalStatus_(ss, win.cycleKey, rule.sessionCode);
+  const rosterPhase = getRosterPhase(win, rule, finalStatus, nowMs);
+  const totalVacantSlots = manual.status === 'VALID' ? (manual.totalVacantSlots || 0) : 0;
 
   const otherSessions = sessions
     .filter(function (s) {
@@ -1381,6 +1753,12 @@ function buildPayload_(ss, sessions, item, nowMs, optRegs, optManualText) {
       openDisplay: win.openDisplay,
       closeDisplay: win.closeDisplay,
       generationDisplay: win.generationDisplay,
+      freezeDisplay: win.freezeDisplay,
+      rosterFreezeHours: win.rosterFreezeHours,
+      isFrozen: isRosterFrozen_(win, rule, nowMs),
+      finalStatus: finalStatus,
+      rosterPhase: rosterPhase,
+      vacantSlots: totalVacantSlots,
     },
     otherSessions: otherSessions,
     rosterStats: {
@@ -1433,6 +1811,7 @@ function publicTeam_(t) {
     name: t.name,
     count: t.count,
     skillTotal: t.skillTotal,
+    vacantSlots: t.vacantSlots || 0,
     players: t.players.map(function (p) {
       return p.name;
     }),
@@ -1441,7 +1820,7 @@ function publicTeam_(t) {
 
 function publicManualTeams_(m) {
   if (m.status === 'VALID') {
-    return { status: 'VALID', teams: m.teams.map(publicTeam_) };
+    return { status: 'VALID', totalVacantSlots: m.totalVacantSlots || 0, teams: m.teams.map(publicTeam_) };
   }
   if (m.status === 'NEEDS_REVIEW') {
     return { status: 'NEEDS_REVIEW', code: m.code, issues: m.issues, text: m.sanitizedText };
@@ -1776,6 +2155,7 @@ function validateManualTeams(rawText, activePlayers, expectedTeamCount) {
   });
 
   const teamsMap = {};
+  const vacantMap = {};
   const teamOrder = [];
   const seen = {};
   const issues = [];
@@ -1796,6 +2176,7 @@ function validateManualTeams(rawText, activePlayers, expectedTeamCount) {
       currentTeam = teamHeader;
       if (!teamsMap[teamHeader]) {
         teamsMap[teamHeader] = [];
+        vacantMap[teamHeader] = 0;
         teamOrder.push(teamHeader);
       }
       return;
@@ -1810,6 +2191,11 @@ function validateManualTeams(rawText, activePlayers, expectedTeamCount) {
       return;
     }
     if (!m) {
+      // Recognize [VACANT] open slots on finalized teams (V1.6.8 Late Cancellation Vacancy Claiming)
+      if (/^\[?vacant\]?$/i.test(l)) {
+        vacantMap[currentTeam] = (vacantMap[currentTeam] || 0) + 1;
+        return;
+      }
       // Allow optional field/location note line like "Location: Field #2" inside a team section
       if (/^(location|field|pitch)\s*[:：]/i.test(l)) return;
       issues.push('Line without email: ' + label);
@@ -1836,7 +2222,8 @@ function validateManualTeams(rawText, activePlayers, expectedTeamCount) {
 
   const requiredTeams = expectedTeamCount === 4 ? APP.TEAM_LABELS_4 : APP.TEAM_LABELS_2;
   requiredTeams.forEach(function (tName) {
-    if (!teamsMap[tName] || teamsMap[tName].length === 0) {
+    const countWithVacant = (teamsMap[tName] ? teamsMap[tName].length : 0) + (vacantMap[tName] || 0);
+    if (!teamsMap[tName] || countWithVacant === 0) {
       issues.push('Missing or empty ' + tName + '.');
     }
   });
@@ -1850,16 +2237,19 @@ function validateManualTeams(rawText, activePlayers, expectedTeamCount) {
     };
   }
 
+  let totalVacantSlots = 0;
   const teams = teamOrder.map(function (tName) {
     const players = teamsMap[tName];
+    const vCount = vacantMap[tName] || 0;
+    totalVacantSlots += vCount;
     let total = 0;
     players.forEach(function (p) {
       total += Number(p.skill) || 0;
     });
-    return { name: tName, players: players, count: players.length, skillTotal: total };
+    return { name: tName, players: players, count: players.length, vacantSlots: vCount, skillTotal: total };
   });
 
-  return { status: 'VALID', teams: teams };
+  return { status: 'VALID', totalVacantSlots: totalVacantSlots, teams: teams };
 }
 
 function safeLabel_(line) {
@@ -1937,6 +2327,286 @@ function getLateCancellationPhase(win, nowMs) {
   if (win.state === 'OPEN') return 'NORMAL';
   if (nowMs >= win.tEvent) return 'POST_KICKOFF';
   return 'LATE_CANCELLATION';
+}
+
+function isRosterFrozen_(win, rule, nowMs) {
+  if (!win || !win.ok) return false;
+  const tFreeze = win.tFreeze !== undefined
+    ? win.tFreeze
+    : (win.tEvent - ((rule && rule.rosterFreezeHours !== undefined ? Number(rule.rosterFreezeHours) : APP.DEFAULT_ROSTER_FREEZE_HOURS) * 3600000));
+  return nowMs >= tFreeze;
+}
+
+function getRosterPhase(win, rule, finalStatus, nowMs) {
+  if (!win || !win.ok) return 'OPEN';
+  if (isRosterFrozen_(win, rule, nowMs)) return 'FROZEN';
+  if (win.state === 'PENDING') return 'PENDING';
+  if (win.state === 'OPEN') return 'OPEN';
+  if (String(finalStatus || '').trim().toUpperCase() === 'FINALIZED') return 'VACANCY_OPEN';
+  return 'CLOSED_DRAFTING';
+}
+
+function appendAuditLog_(ss, entry) {
+  try {
+    if (!ss) return;
+    let sheet = ss.getSheetByName(APP.SHEETS.AUDIT);
+    if (!sheet) {
+      sheet = createSheet_(ss, APP.SHEETS.AUDIT, APP.AUDIT_HEADERS, []);
+    }
+    const row = [
+      new Date(entry.nowMs || Date.now()),
+      String(entry.cycleKey || ''),
+      String(entry.sessionCode || ''),
+      String(entry.eventType || ''),
+      String(entry.actorRole || 'SYSTEM'),
+      String(entry.playerId || ''),
+      String(entry.targetEmail || ''),
+      String(entry.targetName || ''),
+      String(entry.prevStatus || ''),
+      String(entry.newStatus || ''),
+      String(entry.details || ''),
+    ];
+    const rowNum = Math.max(sheet.getLastRow() + 1, 2);
+    sheet.getRange(rowNum, 1, 1, row.length).setValues([row]);
+  } catch (e) {
+    // Audit logging must never crash primary mutations
+    try { console.error('[Audit_Log]', e && e.message ? e.message : e); } catch (_) {}
+  }
+}
+
+function readAuditLog_(ss, cycleKey, sessionCode, limit) {
+  try {
+    if (!ss) return [];
+    const sheet = ss.getSheetByName(APP.SHEETS.AUDIT);
+    if (!sheet) return [];
+    const last = sheet.getLastRow();
+    if (last < 2) return [];
+    const width = Math.min(Math.max(sheet.getLastColumn(), APP.AUDIT_HEADERS.length), APP.AUDIT_HEADERS.length);
+    const vals = sheet.getRange(2, 1, last - 1, width).getValues();
+    const out = [];
+    for (let i = vals.length - 1; i >= 0; i--) {
+      const r = vals[i];
+      const ck = String(r[1] || '');
+      const sc = String(r[2] || '');
+      if (cycleKey && ck && ck !== cycleKey) continue;
+      if (sessionCode && sc && sc !== sessionCode) continue;
+      const tsMs = toEpochMs_(r[0]);
+      out.push({
+        timestamp: tsMs ? formatZonedEpoch(tsMs, APP.TIME_ZONE, 'MMM d, h:mm a') : String(r[0] || ''),
+        eventType: String(r[3] || ''),
+        actorRole: String(r[4] || ''),
+        playerId: String(r[5] || ''),
+        email: String(r[6] || ''),
+        name: String(r[7] || ''),
+        prevStatus: String(r[8] || ''),
+        newStatus: String(r[9] || ''),
+        details: String(r[10] || ''),
+      });
+      if (out.length >= (limit || 100)) break;
+    }
+    return out;
+  } catch (_) {
+    return [];
+  }
+}
+
+function readBoardFinalStatus_(ss, cycleKey, sessionCode) {
+  const sheet = ss.getSheetByName(APP.SHEETS.BOARD);
+  if (!sheet) return '';
+  const map = headerMap_(sheet);
+  if (!map.Final_Status) return '';
+  const row = findBoardRow_(sheet, map, cycleKey, sessionCode);
+  return row === -1 ? '' : String(sheet.getRange(row, map.Final_Status).getValue() || '').trim().toUpperCase();
+}
+
+function writeBoardFinalStatus_(ss, cycleKey, sessionCode, statusValue) {
+  const sheet = ss.getSheetByName(APP.SHEETS.BOARD);
+  if (!sheet) return;
+  const map = headerMap_(sheet);
+  if (!map.Cycle_Key || !map.Session_Code) return;
+  let col = map.Final_Status;
+  if (!col) {
+    col = Math.max(sheet.getLastColumn(), APP.BOARD_HEADERS.length - 1) + 1;
+    sheet.getRange(1, col).setValue('Final_Status');
+  }
+  let row = findBoardRow_(sheet, map, cycleKey, sessionCode);
+  if (row === -1) {
+    row = Math.max(sheet.getLastRow() + 1, 2);
+    sheet.getRange(row, map.Cycle_Key).setValue(cycleKey);
+    sheet.getRange(row, map.Session_Code).setValue(sessionCode);
+  }
+  sheet.getRange(row, col).setValue(String(statusValue || '').trim().toUpperCase());
+}
+
+function replacePlayerWithVacantInManualText_(rawText, targetEmail) {
+  const norm = normalizeEmail(targetEmail);
+  const lines = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
+  let replaced = false;
+  const out = lines.map(function (line) {
+    if (replaced) return line;
+    const m = line.match(/[^\s|<>(),]+@[^\s|<>(),]+\.[^\s|<>(),]+/);
+    if (m && normalizeEmail(m[0]) === norm) {
+      replaced = true;
+      return '[VACANT]';
+    }
+    return line;
+  });
+  return out.join('\n');
+}
+
+function claimVacantSlotInManualText_(rawText, targetTeamName, playerObj) {
+  const lines = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
+  let currentTeam = null;
+  let replaced = false;
+  const out = lines.map(function (line) {
+    const l = line.trim();
+    const headerNorm = l.toLowerCase().replace(/[:：]\s*$/, '').trim();
+    if (/^team\s*a$/.test(headerNorm) || /^white(\s+team)?$/.test(headerNorm)) currentTeam = 'Team A';
+    else if (/^team\s*b$/.test(headerNorm) || /^dark(\s+team)?$/.test(headerNorm)) currentTeam = 'Team B';
+    else if (/^team\s*c$/.test(headerNorm)) currentTeam = 'Team C';
+    else if (/^team\s*d$/.test(headerNorm)) currentTeam = 'Team D';
+    else if (!replaced && currentTeam === targetTeamName && /^\[?vacant\]?$/i.test(l)) {
+      replaced = true;
+      return playerObj.name + ' | ' + playerObj.email;
+    }
+    return line;
+  });
+  return { replaced: replaced, text: out.join('\n') };
+}
+
+/**
+ * Public Player Endpoint (V1.6.8 Late Cancellation & Vacancy Claiming):
+ * Allows an existing WAITLIST player to claim a [VACANT] slot on FINALIZED teams
+ * First-Come, First-Served (FCFS) under ScriptLock until Kickoff - Roster_Freeze_Hours.
+ */
+function claimVacancy(sessionCode, rawEmail, optNow) {
+  const email = normalizeEmail(rawEmail);
+  if (!isValidEmail(email)) {
+    return err_('INVALID_EMAIL', 'Please enter a valid email address.');
+  }
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
+    return err_('LOCK_TIMEOUT', 'The system is busy. Please retry in a few seconds.');
+  }
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const now = nowMs_(optNow);
+    const sessions = loadSessions_(ss, now);
+    const item = findSession_(sessions, sessionCode) || chooseSession_(sessions, sessionCode, now);
+    if (!item || !item.win.ok) {
+      return err_('SCHEDULE_CONFIG_ERROR', 'Session not found.');
+    }
+
+    const rule = item.rule;
+    const win = item.win;
+    const cycleKey = win.cycleKey;
+    const code = rule.sessionCode;
+
+    if (isRosterFrozen_(win, rule, now)) {
+      appendAuditLog_(ss, {
+        nowMs: now, cycleKey: cycleKey, sessionCode: code,
+        eventType: 'ROSTER_FROZEN_REJECTED', actorRole: 'PLAYER', targetEmail: email,
+        details: 'claimVacancy blocked after freeze (' + win.freezeDisplay + ')',
+      });
+      return err_('ROSTER_FROZEN', 'Roster is frozen ' + win.rosterFreezeHours + ' hour(s) before kickoff (' + win.freezeDisplay + ').', {
+        payload: buildPayload_(ss, sessions, item, now),
+      });
+    }
+
+    const finalStatus = readBoardFinalStatus_(ss, cycleKey, code);
+    if (finalStatus !== 'FINALIZED') {
+      return err_('VACANCY_NOT_OPEN', 'Vacancy claiming is only open after teams are finalized.', {
+        payload: buildPayload_(ss, sessions, item, now),
+      });
+    }
+
+    const regs = readRegistrations_(ss);
+    const cycleRows = regs.rows.filter(function (r) {
+      return r.v.Cycle_Key === cycleKey && r.v.Session_Code === code;
+    });
+    const playerMatch = cycleRows.filter(function (r) { return r.v.Email === email; });
+    if (!playerMatch.length || playerMatch[0].v.Status !== 'WAITLIST') {
+      return err_('NOT_ON_WAITLIST', 'Only players currently on the Waiting List can claim a vacant spot.', {
+        payload: buildPayload_(ss, sessions, item, now, regs),
+      });
+    }
+
+    const claimantRow = playerMatch[0];
+    const claimantObj = toPlayerObj_(claimantRow);
+    const activeBefore = cycleRows.filter(function (r) { return r.v.Status === 'ACTIVE'; }).map(toPlayerObj_).sort(comparePlayerFirst_);
+    const capInfo = calculateCapacity(cycleRows.filter(function (r) { return r.v.Status === 'ACTIVE' || r.v.Status === 'WAITLIST'; }).length, rule);
+    const rawManual = readManualTeams_(ss, cycleKey, code);
+    const manualParsed = validateManualTeams(rawManual, activeBefore, capInfo.teamCount);
+
+    if (manualParsed.status !== 'VALID' || !manualParsed.totalVacantSlots) {
+      appendAuditLog_(ss, {
+        nowMs: now, cycleKey: cycleKey, sessionCode: code,
+        eventType: 'VACANCY_CLAIM_REJECTED', actorRole: 'PLAYER',
+        playerId: claimantRow.v.Player_ID, targetEmail: email, targetName: claimantObj.name,
+        prevStatus: 'WAITLIST', newStatus: 'WAITLIST', details: 'SLOT_ALREADY_TAKEN',
+      });
+      return err_('SLOT_ALREADY_TAKEN', 'This vacant spot has already been claimed by another waitlisted player.', {
+        payload: buildPayload_(ss, sessions, item, now, regs, rawManual),
+      });
+    }
+
+    // Choose optimal team with a [VACANT] slot (Headcount -> GK -> Skill -> Position/Age) without moving existing players
+    const teamsWithVacancy = manualParsed.teams.filter(function (t) { return (t.vacantSlots || 0) > 0; });
+    let bestTeamName = teamsWithVacancy[0].name;
+    let bestScore = Infinity;
+    teamsWithVacancy.forEach(function (candTeam) {
+      const sim = manualParsed.teams.map(function (t) {
+        return { name: t.name, players: t.name === candTeam.name ? t.players.concat([claimantObj]) : t.players.slice() };
+      });
+      const sc = scoreTeamState_(sim);
+      if (sc < bestScore) {
+        bestScore = sc;
+        bestTeamName = candTeam.name;
+      }
+    });
+
+    const patched = claimVacantSlotInManualText_(rawManual, bestTeamName, claimantObj);
+    if (!patched.replaced) {
+      return err_('SLOT_ALREADY_TAKEN', 'This vacant spot has already been claimed.', {
+        payload: buildPayload_(ss, sessions, item, now, regs, rawManual),
+      });
+    }
+
+    updateRegRow_(regs, claimantRow, {
+      Status: 'ACTIVE',
+      Queue_Entered_At: '',
+      Updated_At: new Date(now),
+    });
+    writeBoardManualColumn_(ss, cycleKey, code, patched.text);
+
+    const activeAfter = cycleRows.filter(function (r) { return r.v.Status === 'ACTIVE'; }).map(toPlayerObj_).sort(comparePlayerFirst_);
+    const waitAfter = cycleRows.filter(function (r) { return r.v.Status === 'WAITLIST'; }).map(toPlayerObj_).sort(comparePlayerWaitlist_);
+    const autoAfter = evaluateAutoTeams(activeAfter, waitAfter, rule, win, now);
+    writeBoardAutoColumns_(ss, cycleKey, code, formatAllPlayersText_(activeAfter, waitAfter), formatAutoTeamsText_(autoAfter));
+
+    appendAuditLog_(ss, {
+      nowMs: now, cycleKey: cycleKey, sessionCode: code,
+      eventType: 'VACANCY_CLAIMED', actorRole: 'PLAYER',
+      playerId: claimantRow.v.Player_ID, targetEmail: email, targetName: claimantObj.name,
+      prevStatus: 'WAITLIST', newStatus: 'ACTIVE', details: 'Claimed [VACANT] slot on ' + bestTeamName,
+    });
+    flushSafely_();
+
+    return {
+      ok: true,
+      action: 'CLAIM_VACANCY',
+      claimedTeam: bestTeamName,
+      regStatus: 'ACTIVE',
+      payload: buildPayload_(ss, sessions, item, now, regs, patched.text),
+    };
+  } catch (e) {
+    logError_('claimVacancy', 'SERVER_ERROR', sessionCode, '', e);
+    return err_('SERVER_ERROR', (e && e.message) || 'Failed to claim vacant spot.');
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function scoreTeamState_(teams) {
@@ -2324,6 +2994,12 @@ function computeCycleWindow(rule, nowMs, timeZone) {
 
     const delayMin = Math.max(0, Number(rule.teamGenerationDelayMinutes) || 0);
     w.tGeneration = w.tOpen + delayMin * 60000;
+    const freezeHours = rule.rosterFreezeHours !== undefined && rule.rosterFreezeHours !== null && isFinite(Number(rule.rosterFreezeHours))
+      ? Math.max(0, Number(rule.rosterFreezeHours))
+      : APP.DEFAULT_ROSTER_FREEZE_HOURS;
+    w.rosterFreezeHours = freezeHours;
+    w.tFreeze = w.tEvent - freezeHours * 3600000;
+    w.isFrozen = nowMs >= w.tFreeze;
 
     const d = getZonedParts_(w.tClear, tz);
     w.cycleKey =
@@ -2333,6 +3009,7 @@ function computeCycleWindow(rule, nowMs, timeZone) {
     w.openDisplay = formatZonedEpoch(w.tOpen, tz, 'EEE, MMM d · h:mm a');
     w.closeDisplay = formatZonedEpoch(w.tClose, tz, 'EEE, MMM d · h:mm a');
     w.generationDisplay = formatZonedEpoch(w.tGeneration, tz, 'EEE, MMM d · h:mm a');
+    w.freezeDisplay = formatZonedEpoch(w.tFreeze, tz, 'EEE, MMM d · h:mm a');
     w.ok = true;
     return w;
   } catch (e) {
@@ -2431,10 +3108,28 @@ function chooseSession_(sessions, code, nowMs) {
 // ============================================================================
 
 function readScheduleRules_(ss) {
+  const isLiveGas = typeof module === 'undefined' && typeof CacheService !== 'undefined';
+  let cacheKey = null;
+  if (isLiveGas) {
+    try {
+      const ver = CacheService.getScriptCache().get('MGSA_PAYLOAD_VER') || '0';
+      cacheKey = 'MGSA_SCHED_' + ver;
+      const hit = CacheService.getScriptCache().get(cacheKey);
+      if (hit) return JSON.parse(hit);
+    } catch (_) {}
+  }
+
   const sheet = ss.getSheetByName(APP.SHEETS.SCHEDULE);
-  if (!sheet || sheet.getLastRow() < 2) return [];
-  const map = headerMap_(sheet);
-  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+  const lastRow = sheet ? sheet.getLastRow() : 0;
+  if (!sheet || lastRow < 2) return [];
+  const lastCol = Math.max(sheet.getLastColumn(), 1);
+  const allVals = sheet.getRange(1, 1, lastRow, lastCol).getValues();
+  const map = {};
+  allVals[0].forEach(function (h, i) {
+    const k = String(h || '').trim();
+    if (k) map[k] = i + 1;
+  });
+  const rows = allVals.slice(1);
   const get = function (row, name) {
     return map[name] ? row[map[name] - 1] : '';
   };
@@ -2461,20 +3156,45 @@ function readScheduleRules_(ss) {
       teamCountThreshold: Math.max(4, parseInt(get(row, 'Team_Count_Threshold'), 10) || 40),
       defaultTeamCount: parseInt(get(row, 'Default_Team_Count'), 10) === 4 ? 4 : 2,
       teamGenerationDelayMinutes: isFinite(delayVal) && delayVal >= 0 ? delayVal : 120,
+      rosterFreezeHours: (function () {
+        const rawFreeze = get(row, 'Roster_Freeze_Hours');
+        if (rawFreeze === '' || rawFreeze === null || rawFreeze === undefined) return APP.DEFAULT_ROSTER_FREEZE_HOURS;
+        const n = Number(rawFreeze);
+        return isFinite(n) && n >= 0 ? n : APP.DEFAULT_ROSTER_FREEZE_HOURS;
+      })(),
     });
   });
+
+  if (cacheKey) {
+    try {
+      const serializable = out.map(function (r) {
+        return Object.assign({}, r, {
+          clearRule: serializeRuleValue_(r.clearRule),
+          openRule: serializeRuleValue_(r.openRule),
+          closeRule: serializeRuleValue_(r.closeRule),
+          eventRule: serializeRuleValue_(r.eventRule),
+        });
+      });
+      CacheService.getScriptCache().put(cacheKey, JSON.stringify(serializable), 120);
+    } catch (_) {}
+  }
   return out;
 }
 
 function readRegistrations_(ss) {
   const sheet = ss.getSheetByName(APP.SHEETS.REG);
-  const map = headerMap_(sheet);
   const last = sheet.getLastRow();
   const width = Math.max(sheet.getLastColumn(), APP.REG_HEADERS.length);
+  const map = {};
   const rows = [];
-  if (last >= 2) {
-    const values = sheet.getRange(2, 1, last - 1, width).getValues();
-    values.forEach(function (row, i) {
+  if (last >= 1) {
+    const allVals = sheet.getRange(1, 1, last, width).getValues();
+    allVals[0].forEach(function (h, i) {
+      const k = String(h || '').trim();
+      if (k) map[k] = i + 1;
+    });
+    for (let i = 1; i < allVals.length; i++) {
+      const row = allVals[i];
       const v = {};
       APP.REG_HEADERS.forEach(function (h) {
         v[h] = map[h] ? row[map[h] - 1] : '';
@@ -2483,8 +3203,8 @@ function readRegistrations_(ss) {
       v.Session_Code = String(v.Session_Code || '');
       v.Email = normalizeEmail(v.Email);
       v.Status = String(v.Status || '').trim().toUpperCase();
-      if (v.Cycle_Key) rows.push({ rowNum: i + 2, raw: row.slice(), v: v });
-    });
+      if (v.Cycle_Key) rows.push({ rowNum: i + 1, raw: row.slice(), v: v });
+    }
   }
   return { sheet: sheet, map: map, width: width, rows: rows };
 }
@@ -2528,10 +3248,18 @@ function comparePlayerWaitlist_(a, b) {
   return a.email < b.email ? -1 : a.email > b.email ? 1 : 0;
 }
 
-function getRegStatus_(regs, cycleKey, code, email) {
+function getRegStatus_(regs, cycleKey, code, email, optWindowOpenMs) {
   for (let i = 0; i < regs.rows.length; i++) {
     const v = regs.rows[i].v;
-    if (v.Cycle_Key === cycleKey && v.Session_Code === code && v.Email === email) return v.Status || 'NONE';
+    if (v.Cycle_Key === cycleKey && v.Session_Code === code && v.Email === email) {
+      const st = v.Status || 'NONE';
+      // Never carry over a stale CANCELLED status recorded before the current registration window opened
+      if (st === 'CANCELLED' && optWindowOpenMs) {
+        const updatedMs = toEpochMs_(v.Updated_At) || toEpochMs_(v.First_Submitted_At);
+        if (updatedMs > 0 && updatedMs < optWindowOpenMs) return 'NONE';
+      }
+      return st;
+    }
   }
   return 'NONE';
 }
@@ -2593,6 +3321,7 @@ function flushSafely_() {
       SpreadsheetApp.flush();
     }
   } catch (_) {}
+  invalidatePayloadCache_();
 }
 
 function findBoardRow_(sheet, map, cycleKey, code) {
@@ -2617,25 +3346,59 @@ function findBoardRow_(sheet, map, cycleKey, code) {
 
 /**
  * §10.5: Strictly writes ONLY All_Players and Auto_Teams cells (never Manual_Teams).
- * Also returns the existing read-only Manual_Teams value from that row to avoid re-scanning.
+ * Reads Team_Board once and batches adjacent writes to minimize Sheets RPC latency.
  */
 function writeBoardAutoColumns_(ss, cycleKey, code, allText, autoText) {
   const sheet = ss.getSheetByName(APP.SHEETS.BOARD);
-  const map = headerMap_(sheet);
+  const lastRow = sheet.getLastRow();
+  const lastCol = Math.max(sheet.getLastColumn(), APP.BOARD_HEADERS.length - 1);
+  const allVals = lastRow >= 1 ? sheet.getRange(1, 1, lastRow, lastCol).getValues() : [];
+  const map = {};
+  if (allVals.length) {
+    allVals[0].forEach(function (h, i) {
+      const k = String(h || '').trim();
+      if (k) map[k] = i + 1;
+    });
+  }
   if (!map.Cycle_Key || !map.Session_Code || !map.All_Players || !map.Auto_Teams) {
     const e = new Error('Team_Board headers missing.');
     e.code = 'TEAM_BOARD_ERROR';
     throw e;
   }
-  let row = findBoardRow_(sheet, map, cycleKey, code);
+
+  const hits = [];
+  for (let i = 1; i < allVals.length; i++) {
+    if (String(allVals[i][map.Cycle_Key - 1]) === cycleKey && String(allVals[i][map.Session_Code - 1]) === code) {
+      hits.push(i + 1);
+    }
+  }
+  if (hits.length > 1) {
+    const e = new Error('Duplicate Team_Board rows for ' + cycleKey);
+    e.code = 'TEAM_BOARD_ERROR';
+    throw e;
+  }
+
+  let row = hits.length ? hits[0] : -1;
+  let existingManual = '';
   if (row === -1) {
-    row = Math.max(sheet.getLastRow() + 1, 2);
+    row = Math.max(lastRow + 1, 2);
+    if (map.Cycle_Key === 1 && map.Session_Code === 2 && map.All_Players === 3 && map.Auto_Teams === 4) {
+      sheet.getRange(row, 1, 1, 4).setValues([[cycleKey, code, allText, autoText]]);
+      return '';
+    }
     sheet.getRange(row, map.Cycle_Key).setValue(cycleKey);
     sheet.getRange(row, map.Session_Code).setValue(code);
+  } else if (map.Manual_Teams) {
+    existingManual = allVals[row - 1][map.Manual_Teams - 1] || '';
   }
-  sheet.getRange(row, map.All_Players).setValue(allText);
-  sheet.getRange(row, map.Auto_Teams).setValue(autoText);
-  return map.Manual_Teams ? sheet.getRange(row, map.Manual_Teams).getValue() : '';
+
+  if (map.Auto_Teams === map.All_Players + 1) {
+    sheet.getRange(row, map.All_Players, 1, 2).setValues([[allText, autoText]]);
+  } else {
+    sheet.getRange(row, map.All_Players).setValue(allText);
+    sheet.getRange(row, map.Auto_Teams).setValue(autoText);
+  }
+  return existingManual;
 }
 
 function readManualTeams_(ss, cycleKey, code) {
@@ -2650,29 +3413,45 @@ function readManualTeams_(ss, cycleKey, code) {
   }
 }
 
-/** §13.1: Ensure Team_Board row exists and trigger generation if delay just elapsed. */
+/** §13.1: Ensure Team_Board row exists and trigger generation if delay just elapsed (1-RPC read). */
 function ensureBoardUpToDate_(ss, item, nowMs) {
   const sheet = ss.getSheetByName(APP.SHEETS.BOARD);
   if (!sheet) return null;
-  const map = headerMap_(sheet);
-  if (!map.Cycle_Key) return null;
+  const lastRow = sheet.getLastRow();
+  const lastCol = Math.max(sheet.getLastColumn(), APP.BOARD_HEADERS.length - 1);
+  if (lastRow < 1) return null;
+
+  const allVals = sheet.getRange(1, 1, lastRow, lastCol).getValues();
+  const map = {};
+  allVals[0].forEach(function (h, i) {
+    const k = String(h || '').trim();
+    if (k) map[k] = i + 1;
+  });
+  if (!map.Cycle_Key || !map.Session_Code) return null;
 
   let needsRebuild = false;
   let existingRow = -1;
-  try {
-    existingRow = findBoardRow_(sheet, map, item.win.cycleKey, item.rule.sessionCode);
-    if (existingRow === -1) {
-      needsRebuild = true;
-    } else if (nowMs >= item.win.tGeneration) {
-      const autoText = String(sheet.getRange(existingRow, map.Auto_Teams).getValue() || '');
-      if (autoText.indexOf('starts at') !== -1 || !autoText) needsRebuild = true;
+  const hits = [];
+  for (let i = 1; i < allVals.length; i++) {
+    if (String(allVals[i][map.Cycle_Key - 1]) === item.win.cycleKey && String(allVals[i][map.Session_Code - 1]) === item.rule.sessionCode) {
+      hits.push(i + 1);
     }
-  } catch (e) {
-    return null;
   }
+  if (hits.length > 1) return null;
+  existingRow = hits.length ? hits[0] : -1;
+
+  if (existingRow === -1) {
+    needsRebuild = true;
+  } else if (nowMs >= item.win.tGeneration && map.Auto_Teams) {
+    const autoText = String(allVals[existingRow - 1][map.Auto_Teams - 1] || '');
+    if (autoText.indexOf('starts at') !== -1 || !autoText) needsRebuild = true;
+  }
+
   if (!needsRebuild) {
-    const manualText = map.Manual_Teams && existingRow !== -1 ? sheet.getRange(existingRow, map.Manual_Teams).getValue() : '';
-    return { regs: null, manualText: manualText };
+    const rowArr = allVals[existingRow - 1];
+    const manualText = map.Manual_Teams ? (rowArr[map.Manual_Teams - 1] || '') : '';
+    const finalStatus = map.Final_Status ? String(rowArr[map.Final_Status - 1] || '').trim().toUpperCase() : '';
+    return { regs: null, manualText: manualText, finalStatus: finalStatus };
   }
 
   const lock = LockService.getScriptLock();
@@ -2706,8 +3485,8 @@ function headerMap_(sheet) {
 // ============================================================================
 
 let profileCache_ = null;
-const PROFILE_CACHE_KEY_ = 'MGSA_PROFILES_V167';
-const PROFILE_CACHE_TTL_SEC_ = 30;
+const PROFILE_CACHE_KEY_ = 'MGSA_PROFILES_V168';
+const PROFILE_CACHE_TTL_SEC_ = 300;
 
 function loadProfiles_(forceFresh) {
   if (!forceFresh && profileCache_) return profileCache_;
@@ -3032,7 +3811,13 @@ if (typeof module !== 'undefined' && module.exports) {
     adminChangePin,
     adminDropPlayer,
     adminUpdateSkillAudit,
+    adminRecordNoShow,
+    adminFinalizeTeams,
+    claimVacancy,
     getLateCancellationPhase,
+    isRosterFrozen_,
+    getRosterPhase,
+    appendAuditLog_,
     assignLateReplacements,
     adminLateCancelReplace,
   };

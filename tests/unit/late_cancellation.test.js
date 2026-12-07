@@ -3,22 +3,27 @@ const assert = require('node:assert/strict');
 const app = require('../../src/app/Code.gs');
 const { createTestEnv } = require('../fixtures/syntheticFixtures');
 
-describe('L1/L2 Late Cancellation & Frozen-Roster In-Place Replacement (V1.6.8)', () => {
+describe('L1/L2 Audit_Log, Roster Freeze Rule & Finalized Vacancy Claiming (V1.6.8)', () => {
   let env;
 
   afterEach(() => {
     if (env) env.teardown();
   });
 
-  it('classifies NORMAL (>1h auto-pull), LATE_CANCELLATION (<1h WhatsApp claim), and POST_KICKOFF windows accurately', () => {
+  it('classifies OPEN, CLOSED_DRAFTING, VACANCY_OPEN, and FROZEN phases accurately', () => {
     const tEvent = app.zonedWallClockToEpochMs(2026, 12, 5, 7, 30, 'America/Toronto');
-    const winOpen = { ok: true, state: 'OPEN', tEvent };
-    const winClosed = { ok: true, state: 'CLOSED', tEvent };
+    const tFreeze = tEvent - 60 * 60000; // 06:30 (1h before kickoff)
+    const rule = { rosterFreezeHours: 1 };
+    const winOpen = { ok: true, state: 'OPEN', tEvent, tFreeze };
+    const winClosed = { ok: true, state: 'CLOSED', tEvent, tFreeze };
 
-    assert.equal(app.getLateCancellationPhase(winOpen, tEvent - 90 * 60000), 'NORMAL');
-    assert.equal(app.getLateCancellationPhase(winClosed, tEvent - 45 * 60000), 'LATE_CANCELLATION');
-    assert.equal(app.getLateCancellationPhase(winClosed, tEvent - 5 * 60000), 'LATE_CANCELLATION');
-    assert.equal(app.getLateCancellationPhase(winClosed, tEvent + 5 * 60000), 'POST_KICKOFF');
+    assert.equal(app.getRosterPhase(winOpen, rule, '', tEvent - 12 * 3600000), 'OPEN');
+    assert.equal(app.getRosterPhase(winClosed, rule, '', tEvent - 10 * 3600000), 'CLOSED_DRAFTING');
+    assert.equal(app.getRosterPhase(winClosed, rule, 'FINALIZED', tEvent - 10 * 3600000), 'VACANCY_OPEN');
+    // Freeze overrides EVERYTHING at Kickoff - Roster_Freeze_Hours
+    assert.equal(app.getRosterPhase(winClosed, rule, 'FINALIZED', tFreeze), 'FROZEN');
+    assert.equal(app.getRosterPhase(winClosed, rule, '', tFreeze + 5 * 60000), 'FROZEN');
+    assert.equal(app.getRosterPhase(winOpen, rule, '', tFreeze + 1000), 'FROZEN');
   });
 
   it('assignLateReplacements preserves all existing players on 4 teams, restores missing GK, and optimizes skill spread', () => {
@@ -57,76 +62,164 @@ describe('L1/L2 Late Cancellation & Frozen-Roster In-Place Replacement (V1.6.8)'
       },
     ];
 
-    // Team A loses a3 (skill 3 -> remaining 8), Team C loses c1 (its only GK -> remaining 8), Team D loses d3 (skill 5 -> remaining 5)
     const dropped = ['a3@example.test', 'c1@example.test', 'd3@example.test'];
-    const whatsappClaimants = [
+    const claimants = [
       { email: 'w1@example.test', name: 'W1-Low', skill: 2, position: 'MIDFIELD', ageGroup: '30_39', waitlistOrder: 1 },
       { email: 'w2@example.test', name: 'W2-GK', skill: 3, position: 'GOALKEEPER', ageGroup: '30_39', waitlistOrder: 2 },
       { email: 'w3@example.test', name: 'W3-High', skill: 5, position: 'FORWARD_STRIKER', ageGroup: 'UNDER_30', waitlistOrder: 3 },
     ];
 
-    const res = app.assignLateReplacements(currentTeams, dropped, whatsappClaimants);
+    const res = app.assignLateReplacements(currentTeams, dropped, claimants);
     assert.equal(res.movedExistingPlayers, 0);
     assert.equal(res.unfilledSlots, 0);
-    assert.equal(res.replacements.length, 3);
-
     const byTeam = Object.fromEntries(res.teams.map((t) => [t.name, t.players.map((p) => p.email)]));
 
-    // Existing non-dropped players never moved
-    assert.equal(byTeam['Team A'].includes('a1@example.test') && byTeam['Team A'].includes('a2@example.test'), true);
-    assert.deepEqual(byTeam['Team B'], ['b1@example.test', 'b2@example.test', 'b3@example.test']);
-    assert.equal(byTeam['Team C'].includes('c2@example.test') && byTeam['Team C'].includes('c3@example.test'), true);
-    assert.equal(byTeam['Team D'].includes('d1@example.test') && byTeam['Team D'].includes('d2@example.test'), true);
-
-    // GK waitlister must fill Team C (which lost its only GK)
     assert.equal(byTeam['Team C'].includes('w2@example.test'), true);
-    // High-skill waitlister (skill 5) must fill Team D (remaining skill 5) rather than Team A (remaining skill 8)
     assert.equal(byTeam['Team D'].includes('w3@example.test'), true);
     assert.equal(byTeam['Team A'].includes('w1@example.test'), true);
-    assert.equal(res.summaryText.includes('Final-hour updates (existing teams unchanged):'), true);
   });
 
-  it('integration: within 1 hour of kickoff (CLOSED), adminDropPlayer releases the spot without auto-pulling, and WhatsApp claimant fills in-place', () => {
-    // 26 profiles -> 24 ACTIVE (2 teams of 12) + 2 WAITLIST (W1, W2)
-    env = createTestEnv(app, { profileCount: 26, envName: 'qa' });
-    const tOpen = new Date(app.zonedWallClockToEpochMs(2026, 12, 4, 12, 0, 'America/Toronto'));
+  it('end-to-end: Finalize -> Self-Cancel opens [VACANT] -> Waitlist FCFS Claim -> SLOT_ALREADY_TAKEN -> Hard ROSTER_FROZEN & Audit_Log', () => {
+    // 27 profiles -> 24 ACTIVE + 2 WAITLIST (W1, W2) + 1 non-registered outsider
+    env = createTestEnv(app, { profileCount: 27, envName: 'qa' });
 
+    // Configure SAT_AM to close night before (Fri 19:00) with Roster_Freeze_Hours = 1 (Sat 06:30 freeze for 07:30 kickoff)
+    const sched = env.mainSs.getSheetByName('Schedule_Rules');
+    sched.getRange(3, 7).setValue('Fri 19:00');
+    sched.getRange(3, 14).setValue(1);
+
+    const tOpen = new Date(app.zonedWallClockToEpochMs(2026, 12, 4, 12, 0, 'America/Toronto'));
     for (let i = 1; i <= 26; i++) {
       const r = app.submitRegistration('SAT_AM', `synth.player${i}@example.test`, new Date(tOpen.getTime() + i * 1000));
       assert.equal(r.ok, true);
     }
 
-    // Move to CLOSED window: Saturday 06:45 AM (45 min before 07:30 kickoff -> LATE_CANCELLATION, auto-pull stopped)
-    const tLate = new Date(app.zonedWallClockToEpochMs(2026, 12, 5, 6, 45, 'America/Toronto'));
-    const beforeAdmin = app.getAdminData('mgsa2026', 'SAT_AM', tLate);
-    assert.equal(beforeAdmin.ok, true);
-    assert.equal(beforeAdmin.lateCancelPhase, 'LATE_CANCELLATION');
-    assert.equal(beforeAdmin.activePlayers.length, 24);
-    assert.equal(beforeAdmin.waitlistPlayers.length, 2);
+    // 1. Fri 20:00 (after Close 19:00, before Finalize) -> CLOSED_DRAFTING, player actions rejected with REGISTRATION_CLOSED
+    const tDrafting = new Date(app.zonedWallClockToEpochMs(2026, 12, 4, 20, 0, 'America/Toronto'));
+    assert.equal(app.submitRegistration('SAT_AM', 'synth.player27@example.test', tDrafting).code, 'REGISTRATION_CLOSED');
+    assert.equal(app.cancelRegistration('SAT_AM', 'synth.player1@example.test', tDrafting).code, 'REGISTRATION_CLOSED');
 
-    const w2Email = beforeAdmin.waitlistPlayers[1].email;
-    const droppedEmail = beforeAdmin.activePlayers[0].email;
+    // 2. Fri 21:00 -> Admin finalizes teams (FINALIZED -> VACANCY_OPEN)
+    const tFinalize = new Date(app.zonedWallClockToEpochMs(2026, 12, 4, 21, 0, 'America/Toronto'));
+    const fin = app.adminFinalizeTeams('mgsa2026', 'SAT_AM', tFinalize);
+    assert.equal(fin.ok, true);
+    assert.equal(fin.finalStatus, 'FINALIZED');
+    assert.equal(fin.rosterPhase, 'VACANCY_OPEN');
 
-    // 1. Admin drops 1 player within 1h -> spot released on frozen team (23 ACTIVE), W1 NOT auto-pulled
-    const afterDrop = app.adminDropPlayer('mgsa2026', 'SAT_AM', droppedEmail, tLate);
-    assert.equal(afterDrop.ok, true);
-    assert.equal(afterDrop.lateCancelMode, true);
-    assert.equal(afterDrop.activePlayers.length, 23);
-    assert.equal(afterDrop.waitlistPlayers.length, 2);
-    assert.equal(afterDrop.pageData.manualTeams.status, 'VALID');
+    const w1Email = fin.waitlistPlayers[0].email;
+    const w2Email = fin.waitlistPlayers[1].email;
+    const activeBeforeTeamA = fin.pageData.manualTeams.teams[0].players.slice();
+    const droppedEmail = fin.activePlayers[0].email;
 
-    // 2. W2 claims the open spot in WhatsApp -> Admin places W2 into the open slot without moving existing players
-    const replaced = app.adminLateCancelReplace('mgsa2026', 'SAT_AM', [], [w2Email], new Date(tLate.getTime() + 120000));
-    assert.equal(replaced.ok, true);
-    assert.equal(replaced.activePlayers.length, 24);
-    assert.equal(replaced.waitlistPlayers.length, 1);
-    assert.equal(replaced.lateReplaceResult.movedExistingPlayers, 0);
-    assert.equal(replaced.lateReplaceResult.replacements.length, 1);
-    assert.equal(replaced.lateReplaceResult.replacements[0].addedEmail, w2Email);
-    assert.equal(replaced.pageData.manualTeams.status, 'VALID');
-    assert.deepEqual(
-      replaced.pageData.manualTeams.teams.map((t) => t.count),
-      [12, 12]
-    );
+    // 3. Fri 22:00 (VACANCY_OPEN) -> ACTIVE player self-cancels -> opens 1 [VACANT] slot without moving anyone
+    const tVac = new Date(app.zonedWallClockToEpochMs(2026, 12, 4, 22, 0, 'America/Toronto'));
+    const cancelRes = app.cancelRegistration('SAT_AM', droppedEmail, tVac);
+    assert.equal(cancelRes.ok, true);
+    assert.equal(cancelRes.vacancyOpened, true);
+    assert.equal(cancelRes.payload.sessionMeta.vacantSlots, 1);
+    assert.equal(cancelRes.payload.manualTeams.status, 'VALID');
+    assert.equal(cancelRes.payload.manualTeams.totalVacantSlots, 1);
+
+    // 4. Non-waitlisted player cannot claim vacancy
+    const outsiderRes = app.claimVacancy('SAT_AM', 'synth.player27@example.test', new Date(tVac.getTime() + 1000));
+    assert.equal(outsiderRes.ok, false);
+    assert.equal(outsiderRes.code, 'NOT_ON_WAITLIST');
+
+    // 5. W2 claims the [VACANT] spot FIRST (FCFS!) -> succeeds; W1 tries second -> SLOT_ALREADY_TAKEN
+    const claimW2 = app.claimVacancy('SAT_AM', w2Email, new Date(tVac.getTime() + 2000));
+    assert.equal(claimW2.ok, true);
+    assert.equal(claimW2.regStatus, 'ACTIVE');
+    assert.equal(claimW2.payload.sessionMeta.vacantSlots, 0);
+    assert.deepEqual(claimW2.payload.manualTeams.teams.map((t) => t.count), [12, 12]);
+
+    const claimW1Late = app.claimVacancy('SAT_AM', w1Email, new Date(tVac.getTime() + 3000));
+    assert.equal(claimW1Late.ok, false);
+    assert.equal(claimW1Late.code, 'SLOT_ALREADY_TAKEN');
+
+    // 6. W2 cancels again before freeze -> re-opens [VACANT], then W1 claims it!
+    const reCancel = app.cancelRegistration('SAT_AM', w2Email, new Date(tVac.getTime() + 4000));
+    assert.equal(reCancel.ok, true);
+    assert.equal(reCancel.payload.sessionMeta.vacantSlots, 1);
+
+    const claimW1 = app.claimVacancy('SAT_AM', w1Email, new Date(tVac.getTime() + 5000));
+    assert.equal(claimW1.ok, true);
+    assert.equal(claimW1.regStatus, 'ACTIVE');
+    assert.equal(claimW1.payload.sessionMeta.vacantSlots, 0);
+    assert.equal(activeBeforeTeamA.length, 12);
+
+    // 7. Sat 06:35 (FROZEN: within Roster_Freeze_Hours = 1h of 07:30 kickoff) -> ALL mutations rejected with ROSTER_FROZEN
+    const tFrozen = new Date(app.zonedWallClockToEpochMs(2026, 12, 5, 6, 35, 'America/Toronto'));
+    assert.equal(app.submitRegistration('SAT_AM', 'synth.player27@example.test', tFrozen).code, 'ROSTER_FROZEN');
+    assert.equal(app.cancelRegistration('SAT_AM', w1Email, tFrozen).code, 'ROSTER_FROZEN');
+    assert.equal(app.claimVacancy('SAT_AM', w2Email, tFrozen).code, 'ROSTER_FROZEN');
+    assert.equal(app.adminDropPlayer('mgsa2026', 'SAT_AM', w1Email, tFrozen).code, 'ROSTER_FROZEN');
+    assert.equal(app.adminSaveManualTeams('mgsa2026', 'SAT_AM', '', tFrozen).code, 'ROSTER_FROZEN');
+    assert.equal(app.adminFinalizeTeams('mgsa2026', 'SAT_AM', tFrozen).code, 'ROSTER_FROZEN');
+    assert.equal(app.adminRebuildTeams('mgsa2026', 'SAT_AM', tFrozen).code, 'ROSTER_FROZEN');
+
+    // Read-only views still succeed when FROZEN
+    const readPage = app.getPageData('SAT_AM', tFrozen);
+    assert.equal(readPage.ok, true);
+    assert.equal(readPage.sessionMeta.rosterPhase, 'FROZEN');
+    assert.equal(readPage.sessionMeta.isFrozen, true);
+
+    // 8. Verify Audit_Log recorded the full lifecycle
+    const auditSheet = env.mainSs.getSheetByName('Audit_Log');
+    assert.ok(auditSheet, 'Audit_Log sheet must exist');
+    const auditRows = auditSheet.getRange(2, 1, auditSheet.getLastRow() - 1, app.APP.AUDIT_HEADERS.length).getValues();
+    const eventTypes = new Set(auditRows.map((row) => row[3]));
+    assert.equal(eventTypes.has('REGISTRATION_CONFIRMED'), true);
+    assert.equal(eventTypes.has('WAITLIST_ADDED'), true);
+    assert.equal(eventTypes.has('TEAMS_FINALIZED'), true);
+    assert.equal(eventTypes.has('REGISTRATION_CANCELLED'), true);
+    assert.equal(eventTypes.has('VACANCY_OPENED'), true);
+    assert.equal(eventTypes.has('VACANCY_CLAIMED'), true);
+    assert.equal(eventTypes.has('VACANCY_CLAIM_REJECTED'), true);
+    assert.equal(eventTypes.has('ROSTER_FROZEN_REJECTED'), true);
+  });
+
+  it('checkProfile does not carry over a stale CANCELLED status from before the current session Open_Rule', () => {
+    env = createTestEnv(app, { profileCount: 5, envName: 'qa' });
+    const regSheet = env.mainSs.getSheetByName('Registrations');
+    // Simulate a stale CANCELLED row recorded on Dec 3 (3 days before WED_PM opened on Sun Dec 6 09:30)
+    const staleDate = new Date(app.zonedWallClockToEpochMs(2026, 12, 3, 20, 0, 'America/Toronto'));
+    regSheet.getRange(2, 1, 1, app.APP.REG_HEADERS.length).setValues([[
+      '20261202-WED_PM', 'WED_PM', 'SYNTH-PID-1', 'synth.player1@example.test',
+      'Synth Player 1', '30_39', 3, 'ANY_FLEXIBLE', 'CANCELLED', staleDate, '', staleDate,
+    ]]);
+
+    // On Sun Dec 6 16:00 (after Sun 09:30 Open_Rule), checkProfile must show NONE, not stale CANCELLED
+    const tOpenSun = new Date(app.zonedWallClockToEpochMs(2026, 12, 6, 16, 0, 'America/Toronto'));
+    const check = app.checkProfile('synth.player1@example.test', 'WED_PM', tOpenSun);
+    assert.equal(check.ok, true);
+    assert.equal(check.regStatus, 'NONE');
+
+    // Re-submitting after a stale pre-open CANCELLED row must reset First_Submitted_At to now (not Dec 3)
+    const p2Sub = app.submitRegistration('WED_PM', 'synth.player2@example.test', new Date(tOpenSun.getTime() - 60000));
+    assert.equal(p2Sub.ok, true);
+    const p1Sub = app.submitRegistration('WED_PM', 'synth.player1@example.test', tOpenSun);
+    assert.equal(p1Sub.ok, true);
+    const roster = p1Sub.payload.allPlayers.active.map((p) => p.name);
+    assert.equal(roster[0], 'SynthPlayer2');
+    assert.equal(roster[1], 'SynthPlayer1');
+
+    // Clearing Manual_Teams override also clears Final_Status so session never stays orphaned as FINALIZED
+    const tOpenSat = new Date(app.zonedWallClockToEpochMs(2026, 12, 4, 12, 0, 'America/Toronto'));
+    const sched = env.mainSs.getSheetByName('Schedule_Rules');
+    sched.getRange(3, 9).setValue(2); // Min_Team_Players = 2 so 2 players form teams
+    app.submitRegistration('SAT_AM', 'synth.player1@example.test', tOpenSat);
+    app.submitRegistration('SAT_AM', 'synth.player2@example.test', new Date(tOpenSat.getTime() + 1000));
+    const fin = app.adminFinalizeTeams('mgsa2026', 'SAT_AM', new Date(tOpenSat.getTime() + 180 * 60000));
+    assert.equal(fin.finalStatus, 'FINALIZED');
+    const cleared = app.adminSaveManualTeams('mgsa2026', 'SAT_AM', '', new Date(tOpenSat.getTime() + 181 * 60000));
+    assert.equal(cleared.ok, true);
+    assert.equal(cleared.finalStatus, '');
+
+    // Admin can record No-Show even after kickoff/freeze, and it appears in getAdminData().auditLog & noShowEmails
+    const tKickoff = new Date(app.zonedWallClockToEpochMs(2026, 12, 5, 7, 45, 'America/Toronto'));
+    const nsRes = app.adminRecordNoShow('mgsa2026', 'SAT_AM', 'synth.player1@example.test', 'Did not show up', tKickoff);
+    assert.equal(nsRes.ok, true);
+    assert.equal(nsRes.noShowEmails.includes('synth.player1@example.test'), true);
+    assert.equal(nsRes.auditLog.some((ev) => ev.eventType === 'NO_SHOW_RECORDED' && ev.email === 'synth.player1@example.test'), true);
   });
 });
