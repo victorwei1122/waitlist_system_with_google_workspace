@@ -1,0 +1,588 @@
+TAP version 13
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# Subtest: L3 Acceptance — Registration Idempotency, Reuse & Open Community (AT-02, AT-04, AT-10, AT-11, AT-13, AT-21, AT-42, AT-43)
+    # Subtest: AT-02: repeated submit for ACTIVE player is idempotent and creates no duplicate row
+    ok 1 - AT-02: repeated submit for ACTIVE player is idempotent and creates no duplicate row
+      ---
+      duration_ms: 23.880208
+      type: 'test'
+      ...
+    # Subtest: AT-04 / AT-21: re-registering a CANCELLED player reuses the existing row and preserves First_Submitted_At
+    ok 2 - AT-04 / AT-21: re-registering a CANCELLED player reuses the existing row and preserves First_Submitted_At
+      ---
+      duration_ms: 6.999583
+      type: 'test'
+      ...
+    # Subtest: AT-10 / AT-11 / AT-13 / AT-42 / AT-43: open community registration & cancellation stores target Player_ID with no operator fields
+    ok 3 - AT-10 / AT-11 / AT-13 / AT-42 / AT-43: open community registration & cancellation stores target Player_ID with no operator fields
+      ---
+      duration_ms: 8.907
+      type: 'test'
+      ...
+    1..3
+ok 1 - L3 Acceptance — Registration Idempotency, Reuse & Open Community (AT-02, AT-04, AT-10, AT-11, AT-13, AT-21, AT-42, AT-43)
+  ---
+  duration_ms: 40.408125
+  type: 'suite'
+  ...
+# Subtest: L3 Acceptance — Phase Transitions, Capacity, Waitlist Cancel & Team Totals (AT-14, AT-17, AT-20, AT-24, AT-25, AT-28)
+    # Subtest: AT-17 / AT-41: generation delay elapsed with < Min_Team_Players shows INSUFFICIENT_OPEN, and INSUFFICIENT_CLOSED after close
+    ok 1 - AT-17 / AT-41: generation delay elapsed with < Min_Team_Players shows INSUFFICIENT_OPEN, and INSUFFICIENT_CLOSED after close
+      ---
+      duration_ms: 8.90875
+      type: 'test'
+      ...
+    # Subtest: AT-20 / AT-24 / AT-25 / AT-14 / AT-28: WAITLIST cancel triggers no promotion, capacity increase/decrease reconciles FIFO, and skillTotal is exact
+    ok 2 - AT-20 / AT-24 / AT-25 / AT-14 / AT-28: WAITLIST cancel triggers no promotion, capacity increase/decrease reconciles FIFO, and skillTotal is exact
+      ---
+      duration_ms: 49.794292
+      type: 'test'
+      ...
+    1..2
+ok 2 - L3 Acceptance — Phase Transitions, Capacity, Waitlist Cancel & Team Totals (AT-14, AT-17, AT-20, AT-24, AT-25, AT-28)
+  ---
+  duration_ms: 58.767083
+  type: 'suite'
+  ...
+# Subtest: L3 Acceptance — Manual_Teams Empty/Valid, Lock Timeout No-Write & Cycle Rollover (AT-29, AT-30, AT-35, AT-39)
+    # Subtest: AT-29 / AT-30: empty Manual_Teams reports EMPTY and valid Manual_Teams reports exact skillTotal
+    ok 1 - AT-29 / AT-30: empty Manual_Teams reports EMPTY and valid Manual_Teams reports exact skillTotal
+      ---
+      duration_ms: 25.816666
+      type: 'test'
+      ...
+    # Subtest: AT-35: LOCK_TIMEOUT performs zero writes to Registrations
+    ok 2 - AT-35: LOCK_TIMEOUT performs zero writes to Registrations
+      ---
+      duration_ms: 0.369417
+      type: 'test'
+      ...
+    # Subtest: AT-39: cycle rollover creates a new Cycle_Key while retaining historical Registrations rows
+    ok 3 - AT-39: cycle rollover creates a new Cycle_Key while retaining historical Registrations rows
+      ---
+      duration_ms: 3.841625
+      type: 'test'
+      ...
+    1..3
+ok 3 - L3 Acceptance — Manual_Teams Empty/Valid, Lock Timeout No-Write & Cycle Rollover (AT-29, AT-30, AT-35, AT-39)
+  ---
+  duration_ms: 30.09725
+  type: 'suite'
+  ...
+# Subtest: L3 Acceptance — Team Threshold Workflow (AT-22, AT-23)
+    # Subtest: AT-22 / AT-23: default un-overridden Team_Count_Threshold=40 (Players_Per_Team=12) switches 39->2 teams, 40->4 teams, 41->4 teams, and 40->39->2 teams
+    ok 1 - AT-22 / AT-23: default un-overridden Team_Count_Threshold=40 (Players_Per_Team=12) switches 39->2 teams, 40->4 teams, 41->4 teams, and 40->39->2 teams
+      ---
+      duration_ms: 87.802
+      type: 'test'
+      ...
+    1..1
+ok 4 - L3 Acceptance — Team Threshold Workflow (AT-22, AT-23)
+  ---
+  duration_ms: 87.839625
+  type: 'suite'
+  ...
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# Subtest: L3 Acceptance Smoke — End-to-End Mocked Registration Flow
+    # Subtest: submits and cancels a synthetic registration cleanly
+    ok 1 - submits and cancels a synthetic registration cleanly
+      ---
+      duration_ms: 29.554666
+      type: 'test'
+      ...
+    1..1
+ok 5 - L3 Acceptance Smoke — End-to-End Mocked Registration Flow
+  ---
+  duration_ms: 31.240541
+  type: 'suite'
+  ...
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# Subtest: L3/L4 UI & Protection Verification — CLOSED Controls, Multi-Player UI, Range Protection & Batch Submit (AT-12, AT-33, AT-36, AT-44)
+    # Subtest: AT-44: CLOSED page disables email input, Clear button, Sign Up button, and Cancel Spot button in Index.html
+    ok 1 - AT-44: CLOSED page disables email input, Clear button, Sign Up button, and Cancel Spot button in Index.html
+      ---
+      duration_ms: 23.738833
+      type: 'test'
+      ...
+    # Subtest: AT-12: visitor registers multiple players sequentially through Index.html UI actions
+    ok 2 - AT-12: visitor registers multiple players sequentially through Index.html UI actions
+      ---
+      duration_ms: 20.863208
+      type: 'test'
+      ...
+    # Subtest: AT-33 / AT-36: setupSystem protects Manual_Teams column and burst submissions produce zero lost or duplicate records
+    ok 3 - AT-33 / AT-36: setupSystem protects Manual_Teams column and burst submissions produce zero lost or duplicate records
+      ---
+      duration_ms: 17.57525
+      type: 'test'
+      ...
+    1..3
+ok 6 - L3/L4 UI & Protection Verification — CLOSED Controls, Multi-Player UI, Range Protection & Batch Submit (AT-12, AT-33, AT-36, AT-44)
+  ---
+  duration_ms: 62.940416
+  type: 'suite'
+  ...
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# 2026-12-07T02:25:03.469Z | mutateRegistration_ | SAT_AM | 20261128-SAT_AM | TEAM_BOARD_ERROR | Simulated write failure
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# Subtest: TDD V1.6.7 — Profile Lookup, Audit Skill & Duplicates (AT-05..AT-07)
+    # Subtest: prioritizes Skill_Level_Audit over Skill_Level_Self and returns permanent Player_ID
+    ok 1 - prioritizes Skill_Level_Audit over Skill_Level_Self and returns permanent Player_ID
+      ---
+      duration_ms: 12.900583
+      type: 'test'
+      ...
+    # Subtest: returns PROFILE_NOT_FOUND and PROFILE_DUPLICATE without picking arbitrarily
+    ok 2 - returns PROFILE_NOT_FOUND and PROFILE_DUPLICATE without picking arbitrarily
+      ---
+      duration_ms: 2.366625
+      type: 'test'
+      ...
+    1..2
+ok 7 - TDD V1.6.7 — Profile Lookup, Audit Skill & Duplicates (AT-05..AT-07)
+  ---
+  duration_ms: 15.84575
+  type: 'suite'
+  ...
+# Subtest: TDD V1.6.7 — Schedule, Cycle_Key, DST & Ad-Hoc One-Time Sessions (AT-37..AT-40)
+    # Subtest: handles Toronto DST transition cleanly and enforces CLOSED deadline
+    ok 1 - handles Toronto DST transition cleanly and enforces CLOSED deadline
+      ---
+      duration_ms: 2.242292
+      type: 'test'
+      ...
+    # Subtest: opens only the next upcoming weekly session (on Thu night: SAT_AM is OPEN, SUN_AM & WED_PM are PENDING)
+    ok 2 - opens only the next upcoming weekly session (on Thu night: SAT_AM is OPEN, SUN_AM & WED_PM are PENDING)
+      ---
+      duration_ms: 19.300583
+      type: 'test'
+      ...
+    1..2
+ok 8 - TDD V1.6.7 — Schedule, Cycle_Key, DST & Ad-Hoc One-Time Sessions (AT-37..AT-40)
+  ---
+  duration_ms: 21.65825
+  type: 'suite'
+  ...
+# Subtest: TDD V1.6.7 — Phase A/B, Capacity, FIFO Waitlist, 2 vs 4 Teams & Snake Draft (AT-01..AT-28)
+    # Subtest: keeps all ACTIVE in Phase A, enforces capacity + FIFO promotion in Phase B, and switches 2 <-> 4 teams at threshold
+    ok 1 - keeps all ACTIVE in Phase A, enforces capacity + FIFO promotion in Phase B, and switches 2 <-> 4 teams at threshold
+      ---
+      duration_ms: 53.197291
+      type: 'test'
+      ...
+    # Subtest: produces exact Snake Draft sequences for 2 teams (A,B,B,A) and 4 teams (A,B,C,D,D,C,B,A) (AT-26, AT-27)
+    ok 2 - produces exact Snake Draft sequences for 2 teams (A,B,B,A) and 4 teams (A,B,C,D,D,C,B,A) (AT-26, AT-27)
+      ---
+      duration_ms: 0.544708
+      type: 'test'
+      ...
+    1..2
+ok 9 - TDD V1.6.7 — Phase A/B, Capacity, FIFO Waitlist, 2 vs 4 Teams & Snake Draft (AT-01..AT-28)
+  ---
+  duration_ms: 53.821084
+  type: 'suite'
+  ...
+# Subtest: TDD V1.6.7 — Manual_Teams Protection, Lock Timeout, Write Failure & Closed Deadline (AT-29..AT-38)
+    # Subtest: never overwrites Manual_Teams during automatic rebuilds, preserves registration on Team_Board error, and rejects CLOSED/LOCK_TIMEOUT
+    ok 1 - never overwrites Manual_Teams during automatic rebuilds, preserves registration on Team_Board error, and rejects CLOSED/LOCK_TIMEOUT
+      ---
+      duration_ms: 35.2075
+      type: 'test'
+      ...
+    # Subtest: preserves strict FIFO priority for Phase-A excess registrants over new Phase-B arrivals and bypasses CacheService on profile miss
+    ok 2 - preserves strict FIFO priority for Phase-A excess registrants over new Phase-B arrivals and bypasses CacheService on profile miss
+      ---
+      duration_ms: 26.838875
+      type: 'test'
+      ...
+    1..2
+ok 10 - TDD V1.6.7 — Manual_Teams Protection, Lock Timeout, Write Failure & Closed Deadline (AT-29..AT-38)
+  ---
+  duration_ms: 62.109541
+  type: 'suite'
+  ...
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# Subtest: L2/L3 Admin Console — PIN Auth, Manual Teams Editor & Schedule_Rules Management
+    # Subtest: Player Index.html contains no Admin tab or team-split section
+    ok 1 - Player Index.html contains no Admin tab or team-split section
+      ---
+      duration_ms: 0.913417
+      type: 'test'
+      ...
+    # Subtest: enforces ADMIN_PIN on all admin endpoints and allows passcode rotation
+    ok 2 - enforces ADMIN_PIN on all admin endpoints and allows passcode rotation
+      ---
+      duration_ms: 26.69075
+      type: 'test'
+      ...
+    # Subtest: auto-detects dev/qa/uat/prod Profile DB and Form URL from bound MGSA Pickup Master Sheet ID with zero manual ScriptProperties
+    ok 3 - auto-detects dev/qa/uat/prod Profile DB and Form URL from bound MGSA Pickup Master Sheet ID with zero manual ScriptProperties
+      ---
+      duration_ms: 1.016458
+      type: 'test'
+      ...
+    # Subtest: saves and clears Manual_Teams via adminSaveManualTeams while keeping auto-rebuild protection
+    ok 4 - saves and clears Manual_Teams via adminSaveManualTeams while keeping auto-rebuild protection
+      ---
+      duration_ms: 46.535625
+      type: 'test'
+      ...
+    # Subtest: updates existing Schedule_Rules and creates new ad-hoc sessions without opening Google Sheets
+    ok 5 - updates existing Schedule_Rules and creates new ad-hoc sessions without opening Google Sheets
+      ---
+      duration_ms: 9.040625
+      type: 'test'
+      ...
+    # Subtest: adminDropPlayer removes ACTIVE player and auto-promotes W1 FIFO, and adminUpdateSkillAudit updates Profiles
+    ok 6 - adminDropPlayer removes ACTIVE player and auto-promotes W1 FIFO, and adminUpdateSkillAudit updates Profiles
+      ---
+      duration_ms: 40.205625
+      type: 'test'
+      ...
+    # Subtest: generateSnakeDraftTeams distributes Goalkeepers 1-per-team first and balances positions/age groups
+    ok 7 - generateSnakeDraftTeams distributes Goalkeepers 1-per-team first and balances positions/age groups
+      ---
+      duration_ms: 0.218042
+      type: 'test'
+      ...
+    # Subtest: calls SpreadsheetApp.flush() on mutations, preserves 39->40->39 waitlist anchor, and minimizes OAuth scopes
+    ok 8 - calls SpreadsheetApp.flush() on mutations, preserves 39->40->39 waitlist anchor, and minimizes OAuth scopes
+      ---
+      duration_ms: 83.680375
+      type: 'test'
+      ...
+    1..8
+ok 11 - L2/L3 Admin Console — PIN Auth, Manual Teams Editor & Schedule_Rules Management
+  ---
+  duration_ms: 209.016708
+  type: 'suite'
+  ...
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# Subtest: L2 Integration — ProfileMaster.gs Form Sync, UUID Reuse & Child Profiles (AT-08, AT-09)
+    # Subtest: AT-08 / AT-09: generates independent UUIDs for parent & child, reuses Player_ID on form update, and preserves Skill_Level_Audit
+    ok 1 - AT-08 / AT-09: generates independent UUIDs for parent & child, reuses Player_ID on form update, and preserves Skill_Level_Audit
+      ---
+      duration_ms: 2.295042
+      type: 'test'
+      ...
+    1..1
+ok 12 - L2 Integration — ProfileMaster.gs Form Sync, UUID Reuse & Child Profiles (AT-08, AT-09)
+  ---
+  duration_ms: 2.986583
+  type: 'suite'
+  ...
+# Subtest: L2 Integration — Environment Configuration & Lock Timeout Safety (AT-35)
+    # Subtest: configureEnvironment updates PropertiesService and falls back cleanly when unset
+    ok 1 - configureEnvironment updates PropertiesService and falls back cleanly when unset
+      ---
+      duration_ms: 3.230917
+      type: 'test'
+      ...
+    # Subtest: AT-35: cancelRegistration and rebuildTeams return LOCK_TIMEOUT without mutating sheets when lock unavailable
+    ok 2 - AT-35: cancelRegistration and rebuildTeams return LOCK_TIMEOUT without mutating sheets when lock unavailable
+      ---
+      duration_ms: 15.097
+      type: 'test'
+      ...
+    1..2
+ok 13 - L2 Integration — Environment Configuration & Lock Timeout Safety (AT-35)
+  ---
+  duration_ms: 18.40925
+  type: 'suite'
+  ...
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# Subtest: L2 Integration Smoke — Environment Properties & Profile Lookup
+    # Subtest: reads ENV_NAME and PROFILE_SHEET_ID from mocked PropertiesService
+    ok 1 - reads ENV_NAME and PROFILE_SHEET_ID from mocked PropertiesService
+      ---
+      duration_ms: 22.913333
+      type: 'test'
+      ...
+    1..1
+ok 14 - L2 Integration Smoke — Environment Properties & Profile Lookup
+  ---
+  duration_ms: 23.809792
+  type: 'suite'
+  ...
+# Subtest: L1 Unit — Normalization & Schema Rules (AT-43)
+    # Subtest: normalizes emails, age groups, and positions across Code.gs and ProfileMaster.gs
+    ok 1 - normalizes emails, age groups, and positions across Code.gs and ProfileMaster.gs
+      ---
+      duration_ms: 0.551625
+      type: 'test'
+      ...
+    # Subtest: AT-43: APP.REG_HEADERS contains no operator or proxy tracking columns
+    ok 2 - AT-43: APP.REG_HEADERS contains no operator or proxy tracking columns
+      ---
+      duration_ms: 0.098541
+      type: 'test'
+      ...
+    1..2
+ok 15 - L1 Unit — Normalization & Schema Rules (AT-43)
+  ---
+  duration_ms: 1.2215
+  type: 'suite'
+  ...
+# Subtest: L1 Unit — Capacity, Fall-Back DST, AutoTeams & ManualTeams (AT-17, AT-22, AT-23, AT-28, AT-29, AT-30, AT-31, AT-40, AT-41)
+    # Subtest: AT-22 / AT-23: calculateCapacity switches strictly between 2 and 4 teams (never 3)
+    ok 1 - AT-22 / AT-23: calculateCapacity switches strictly between 2 and 4 teams (never 3)
+      ---
+      duration_ms: 0.071958
+      type: 'test'
+      ...
+    # Subtest: AT-40: preserves Toronto wall-clock 07:30 across November fall-back DST transition
+    ok 2 - AT-40: preserves Toronto wall-clock 07:30 across November fall-back DST transition
+      ---
+      duration_ms: 9.440042
+      type: 'test'
+      ...
+    # Subtest: AT-17 / AT-41 / AT-28: evaluateAutoTeams & generateSnakeDraftTeams compute exact states and skillTotals
+    ok 3 - AT-17 / AT-41 / AT-28: evaluateAutoTeams & generateSnakeDraftTeams compute exact states and skillTotals
+      ---
+      duration_ms: 0.791542
+      type: 'test'
+      ...
+    # Subtest: AT-29 / AT-30 / AT-31: validateManualTeams handles EMPTY, VALID, and NEEDS_REVIEW
+    ok 4 - AT-29 / AT-30 / AT-31: validateManualTeams handles EMPTY, VALID, and NEEDS_REVIEW
+      ---
+      duration_ms: 0.493375
+      type: 'test'
+      ...
+    1..4
+ok 16 - L1 Unit — Capacity, Fall-Back DST, AutoTeams & ManualTeams (AT-17, AT-22, AT-23, AT-28, AT-29, AT-30, AT-31, AT-40, AT-41)
+  ---
+  duration_ms: 10.894125
+  type: 'suite'
+  ...
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# Subtest: L1/L2 Audit_Log, Roster Freeze Rule & Finalized Vacancy Claiming (V1.6.8)
+    # Subtest: classifies OPEN, CLOSED_DRAFTING, VACANCY_OPEN, and FROZEN phases accurately
+    ok 1 - classifies OPEN, CLOSED_DRAFTING, VACANCY_OPEN, and FROZEN phases accurately
+      ---
+      duration_ms: 12.144917
+      type: 'test'
+      ...
+    # Subtest: assignLateReplacements preserves all existing players on 4 teams, restores missing GK, and optimizes skill spread
+    ok 2 - assignLateReplacements preserves all existing players on 4 teams, restores missing GK, and optimizes skill spread
+      ---
+      duration_ms: 0.996542
+      type: 'test'
+      ...
+    # Subtest: end-to-end: Finalize -> Self-Cancel opens [VACANT] -> Waitlist FCFS Claim -> SLOT_ALREADY_TAKEN -> Hard ROSTER_FROZEN & Audit_Log
+    ok 3 - end-to-end: Finalize -> Self-Cancel opens [VACANT] -> Waitlist FCFS Claim -> SLOT_ALREADY_TAKEN -> Hard ROSTER_FROZEN & Audit_Log
+      ---
+      duration_ms: 117.689667
+      type: 'test'
+      ...
+    # Subtest: checkProfile does not carry over a stale CANCELLED status from before the current session Open_Rule
+    ok 4 - checkProfile does not carry over a stale CANCELLED status from before the current session Open_Rule
+      ---
+      duration_ms: 26.429917
+      type: 'test'
+      ...
+    1..4
+ok 17 - L1/L2 Audit_Log, Roster Freeze Rule & Finalized Vacancy Claiming (V1.6.8)
+  ---
+  duration_ms: 157.910542
+  type: 'suite'
+  ...
+# Subtest: L1 Unit Smoke — Email & Helper Functions
+    # Subtest: normalizes and validates synthetic email addresses
+    ok 1 - normalizes and validates synthetic email addresses
+      ---
+      duration_ms: 0.33125
+      type: 'test'
+      ...
+    1..1
+ok 18 - L1 Unit Smoke — Email & Helper Functions
+  ---
+  duration_ms: 0.698125
+  type: 'suite'
+  ...
+1..18
+# tests 44
+# suites 18
+# pass 44
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 279.387583
+# start of coverage report
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# file               | line % | branch % | funcs % | uncovered lines
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# src                |        |          |         | 
+#  app               |        |          |         | 
+#   Code.gs          |  83.03 |    65.78 |   90.94 | 129-130 153 212-237 239-246 256-266 270-272 303-312 327-331 338-339 341-342 354-360 363-365 372-373 391-392 412-413 476-487 495-498 504-505 509-510 537-547 635-637 650-651 658-659 671-672 676-683 699-700 712-713 716-717 724-725 743-744 756-757 778-780 790-791 807-808 810-811 813-814 821-822 824-825 852-853 892-893 907-908 916-917 920-921 932-933 936-937 940-941 948-949 964-965 973-1027 1055-1056 1068-1214 1221-1222 1225-1226 1232-1233 1241-1242 1245-1246 1257-1258 1287-1289 1298-1299 1302-1303 1310-1311 1336-1338 1348-1349 1384-1387 1450-1451 1458-1460 1795 1862 2188-2192 2207-2209 2213-2215 2227-2228 2290-2294 2354-2355 2372-2374 2409-2410 2429-2431 2434-2437 2485-2486 2490-2491 2499-2500 2520-2523 2572-2575 2605-2606 2709-2717 2776-2831 2850-2851 2855-2856 2884-2885 2889 2899-2902 2914-2915 2948-2949 2957-2958 2983-2984 2992-2993 3093-3096 3114-3120 3169-3180 3340-3343 3364-3367 3376-3379 3389-3390 3398-3400 3412-3413 3465-3466 3517-3518 3533-3535 3542-3543 3560-3561 3572-3585 3624-3635 3642 3652 3670-3677 3720-3721 3750-3751
+#  profile-master    |        |          |         | 
+#   ProfileMaster.gs |  89.66 |    51.90 |   84.00 | 21-27 38 59-67 105 144-145 161-163 168
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# all files          |  83.41 |    64.87 |   90.32 | 
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# end of coverage report
