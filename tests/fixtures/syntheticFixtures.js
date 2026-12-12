@@ -38,7 +38,7 @@ function buildSyntheticProfiles(count = 15) {
   return rows;
 }
 
-function createTestEnv(app, { profileCount = 15, envName = 'qa' } = {}) {
+function createTestEnv(app, { profileCount = 15, envName = 'qa', adminPin = 'mgsa2026' } = {}) {
   app.resetProfileCacheForTests_();
   const mainSs = new MockSpreadsheet('SYNTH-MAIN');
   const profileSs = new MockSpreadsheet('SYNTH-PROFILES');
@@ -46,15 +46,20 @@ function createTestEnv(app, { profileCount = 15, envName = 'qa' } = {}) {
 
   profileSs.sheets.push(new MockSheet('Profiles', buildSyntheticProfiles(profileCount)));
 
+  const initialProps = {
+    ENV_NAME: envName,
+    PROFILE_SHEET_ID: profileSheetId,
+    PROFILE_FORM_URL: 'https://example.test/synthetic-form',
+  };
+  if (adminPin) {
+    initialProps.ADMIN_PIN = adminPin;
+  }
+
   const controls = createGasGlobals({
     mainSs,
     profileSs,
     profileSheetId,
-    initialProps: {
-      ENV_NAME: envName,
-      PROFILE_SHEET_ID: profileSheetId,
-      PROFILE_FORM_URL: 'https://example.test/synthetic-form',
-    },
+    initialProps,
   });
 
   app.setupSystem();

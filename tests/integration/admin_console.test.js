@@ -12,7 +12,7 @@ describe('L2/L3 Admin Console — PIN Auth, Manual Teams Editor & Schedule_Rules
     if (env) env.teardown();
   });
 
-  it('Player Index.html contains no Admin tab or team-split section', () => {
+  it('Player Index.html contains no Admin tab or team-split section and doGet() routes Player vs Admin templates (AT-45)', () => {
     const html = fs.readFileSync(path.join(__dirname, '../../src/app/Index.html'), 'utf8');
     assert.equal(html.includes('tabAdmin'), false);
     assert.equal(html.includes('sAdminTeams'), false);
@@ -20,22 +20,69 @@ describe('L2/L3 Admin Console — PIN Auth, Manual Teams Editor & Schedule_Rules
 
     const adminHtml = fs.readFileSync(path.join(__dirname, '../../src/app/Admin.html'), 'utf8');
     assert.equal(adminHtml.includes('Waiting List — Last-Minute Replacement Order'), true);
+
+    // Direct local doGet() routing verification (AT-45)
+    env = createTestEnv(app, { profileCount: 5, envName: 'qa' });
+    const playerOut = app.doGet();
+    assert.equal(playerOut._templateName, 'Index');
+    assert.ok(playerOut.getTitle().includes('MGSA Pickup Soccer'));
+    assert.ok(playerOut._templateVars.initialPayloadJson, 'Player doGet() should hydrate initialPayloadJson');
+
+    const adminOut = app.doGet({ parameter: { page: 'admin', session: 'SAT_AM' } });
+    assert.equal(adminOut._templateName, 'Admin');
+    assert.ok(adminOut.getTitle().includes('MGSA Admin Console'));
+    assert.ok(adminOut._templateVars.adminBootJson.includes('"SAT_AM"'));
   });
 
-  it('enforces ADMIN_PIN on all admin endpoints and allows passcode rotation', () => {
-    env = createTestEnv(app, { profileCount: 5, envName: 'qa' });
+  it('enforces ADMIN_PIN on all 10 admin endpoints, rejects uninitialized PIN (P0), and allows rotation (AT-46)', () => {
+    // P0: Uninitialized ADMIN_PIN must fail closed with ADMIN_PIN_NOT_INITIALIZED (no default 'mgsa2026')
+    env = createTestEnv(app, { profileCount: 5, envName: 'qa', adminPin: '' });
     const tOpen = new Date(app.zonedWallClockToEpochMs(2026, 12, 3, 20, 0, 'America/Toronto'));
+    assert.equal(app.getAdminData('mgsa2026', 'SAT_AM', tOpen).code, 'ADMIN_PIN_NOT_INITIALIZED');
+    assert.equal(app.adminSaveManualTeams('mgsa2026', 'SAT_AM', '', tOpen).code, 'ADMIN_PIN_NOT_INITIALIZED');
+    assert.equal(app.adminChangePin('mgsa2026', 'newpin99').code, 'ADMIN_PIN_NOT_INITIALIZED');
+    env.teardown();
 
+    // Initialized ADMIN_PIN: all 10/10 PIN-gated endpoints must reject wrong PIN with UNAUTHORIZED
+    env = createTestEnv(app, { profileCount: 5, envName: 'qa', adminPin: 'mgsa2026' });
     assert.equal(app.getAdminData('wrong', 'SAT_AM', tOpen).code, 'UNAUTHORIZED');
     assert.equal(app.adminSaveManualTeams('wrong', 'SAT_AM', '', tOpen).code, 'UNAUTHORIZED');
+    assert.equal(app.adminFinalizeTeams('wrong', 'SAT_AM', tOpen).code, 'UNAUTHORIZED');
     assert.equal(app.adminRebuildTeams('wrong', 'SAT_AM', tOpen).code, 'UNAUTHORIZED');
     assert.equal(app.adminSaveScheduleRule('wrong', {}, tOpen).code, 'UNAUTHORIZED');
+    assert.equal(app.adminChangePin('wrong', 'soccer99').code, 'UNAUTHORIZED');
+    assert.equal(app.adminDropPlayer('wrong', 'SAT_AM', 'synth.player1@example.test', tOpen).code, 'UNAUTHORIZED');
+    assert.equal(app.adminLateCancelReplace('wrong', 'SAT_AM', ['synth.player1@example.test'], [], tOpen).code, 'UNAUTHORIZED');
+    assert.equal(app.adminUpdateSkillAudit('wrong', 'synth.player1@example.test', 4, tOpen).code, 'UNAUTHORIZED');
+    assert.equal(app.adminRecordNoShow('wrong', 'SAT_AM', 'synth.player1@example.test', 'note', tOpen).code, 'UNAUTHORIZED');
 
-    // Default passcode works, then rotate to custom PIN
+    // Valid passcode works, then rotate to custom PIN
     assert.equal(app.getAdminData('mgsa2026', 'SAT_AM', tOpen).ok, true);
     assert.equal(app.adminChangePin('mgsa2026', 'soccer99').ok, true);
     assert.equal(app.getAdminData('mgsa2026', 'SAT_AM', tOpen).code, 'UNAUTHORIZED');
     assert.equal(app.getAdminData('soccer99', 'SAT_AM', tOpen).ok, true);
+  });
+
+  it('fails closed without PROD fallback when environment is unconfigured (P0)', () => {
+    const { MockSpreadsheet, createGasGlobals } = require('../mocks/gasMocks');
+    const unknownSs = new MockSpreadsheet('UNCONFIGURED-LOCAL-SHEET-999');
+    const openedSheetIds = [];
+    env = { teardown: () => require('../mocks/gasMocks').clearGasGlobals() };
+    createGasGlobals({ mainSs: unknownSs, initialProps: {} });
+    const origOpenById = global.SpreadsheetApp.openById;
+    global.SpreadsheetApp.openById = (id) => {
+      openedSheetIds.push(id);
+      return origOpenById(id);
+    };
+
+    app.resetProfileCacheForTests_();
+    assert.equal(app.getEnvName_(), 'unconfigured');
+    assert.equal(app.getProfileSheetId_(), '');
+    assert.equal(app.getProfileFormUrl_(), '');
+
+    const res = app.checkProfile('synth.player1@example.test');
+    assert.equal(res.ok, false);
+    assert.equal(openedSheetIds.length, 0, 'Unconfigured environment must never attempt to open a PROD sheet');
   });
 
   it('auto-detects dev/qa/uat/prod Profile DB and Form URL from bound MGSA Pickup Master Sheet ID with zero manual ScriptProperties', () => {
@@ -214,9 +261,20 @@ describe('L2/L3 Admin Console — PIN Auth, Manual Teams Editor & Schedule_Rules
     assert.ok(env.getFlushCount() > flushesBefore);
 
     // Cancel player 40 -> drops 40 -> 39 (2 teams, 24 ACTIVE, 15 WAITLIST: players 25..39 in exact signup order)
+    env.clearCallEvents();
     const afterDrop = app.cancelRegistration('SAT_AM', 'synth.player40@example.test', new Date(tPhaseB.getTime() + 50000));
     assert.equal(afterDrop.payload.rosterStats.teamCount, 2);
     assert.equal(afterDrop.payload.allPlayers.waitlist[0].name, 'SynthPlayer25');
     assert.equal(afterDrop.payload.allPlayers.waitlist[14].name, 'SynthPlayer39');
+
+    // AT-52: Explicit call-order assertion verifying flush() executes BEFORE releaseLock()
+    const evs = env.getCallEvents();
+    const lockIdx = evs.indexOf('tryLock:ok');
+    const flushIdx = evs.lastIndexOf('flush');
+    const releaseIdx = evs.lastIndexOf('releaseLock');
+    assert.ok(
+      lockIdx >= 0 && flushIdx > lockIdx && releaseIdx > flushIdx,
+      `Expected tryLock:ok < flush < releaseLock, got: ${JSON.stringify(evs)}`
+    );
   });
 });

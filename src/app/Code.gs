@@ -14,14 +14,12 @@
 
 const APP = {
   VERSION: '1.6.8',
-  ENV_NAME: 'prod',
-  DEFAULT_ADMIN_PIN: 'mgsa2026',
+  ENV_NAME: '',
   TIME_ZONE: 'America/Toronto',
   LOCK_TIMEOUT_MS: 10000,
-  PROFILE_SHEET_ID: '1vpuK1hzmQdFj9cvtrbq8RCg1guGcYd8K_8XTp9ARg2c',
+  PROFILE_SHEET_ID: '',
   PROFILE_SHEET_NAMES: ['Profiles', 'Form Responses 1'],
-  PROFILE_FORM_URL:
-    'https://docs.google.com/forms/d/e/1FAIpQLScAD3nlMl58SUWT0-6UtJkWbkRrPbtfseP0pNwXbZ_IpkPBkA/viewform',
+  PROFILE_FORM_URL: '',
   MANUAL_TEAMS_EDITORS: [],
   MANUAL_PROTECTION_DESC: 'Manual_Teams — administrators only (TDD V1.6.8 §10.5)',
   ONE_TIME_GRACE_MS: 3 * 3600000,
@@ -171,27 +169,42 @@ function detectBoundEnv_() {
 
 function getEnvName_() {
   const detected = detectBoundEnv_();
-  return getScriptProp_('ENV_NAME', detected ? detected.env : APP.ENV_NAME).toLowerCase();
+  return getScriptProp_('ENV_NAME', detected ? detected.env : 'unconfigured').toLowerCase();
 }
 
 function getProfileSheetId_() {
   const detected = detectBoundEnv_();
-  return getScriptProp_('PROFILE_SHEET_ID', detected ? detected.profileSheetId : APP.PROFILE_SHEET_ID);
+  return getScriptProp_('PROFILE_SHEET_ID', detected ? detected.profileSheetId : '');
 }
 
 function getProfileFormUrl_() {
   const detected = detectBoundEnv_();
-  return getScriptProp_('PROFILE_FORM_URL', detected ? detected.profileFormUrl : APP.PROFILE_FORM_URL);
+  return getScriptProp_('PROFILE_FORM_URL', detected ? detected.profileFormUrl : '');
 }
 
 function getAdminPin_() {
-  return getScriptProp_('ADMIN_PIN', APP.DEFAULT_ADMIN_PIN);
+  return getScriptProp_('ADMIN_PIN', '');
 }
 
 function verifyAdminPin_(pin) {
   const provided = String(pin == null ? '' : pin).trim();
   const expected = getAdminPin_();
-  return Boolean(provided && provided === expected);
+  return Boolean(expected && provided && provided === expected);
+}
+
+function requireAdminPin_(pin, customInvalidMsg) {
+  const expected = getAdminPin_();
+  if (!expected) {
+    return err_(
+      'ADMIN_PIN_NOT_INITIALIZED',
+      'Admin passcode is not initialized. Run configureEnvironment() or set ADMIN_PIN in ScriptProperties.'
+    );
+  }
+  const provided = String(pin == null ? '' : pin).trim();
+  if (!provided || provided !== expected) {
+    return err_('UNAUTHORIZED', customInvalidMsg || 'Invalid admin passcode.');
+  }
+  return null;
 }
 
 /**
@@ -624,9 +637,8 @@ function buildAdminDataInternal_(ss, sessionCode, now) {
 }
 
 function getAdminData(pin, sessionCode, optNow) {
-  if (!verifyAdminPin_(pin)) {
-    return err_('UNAUTHORIZED', 'Invalid admin passcode.');
-  }
+  const authErr = requireAdminPin_(pin);
+  if (authErr) return authErr;
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const now = nowMs_(optNow);
@@ -642,9 +654,8 @@ function getAdminData(pin, sessionCode, optNow) {
  * Note: Automatic system rebuilds still NEVER touch Manual_Teams (§10.5).
  */
 function adminSaveManualTeams(pin, sessionCode, manualText, optNow) {
-  if (!verifyAdminPin_(pin)) {
-    return err_('UNAUTHORIZED', 'Invalid admin passcode.');
-  }
+  const authErr = requireAdminPin_(pin);
+  if (authErr) return authErr;
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
     return err_('LOCK_TIMEOUT', 'System busy. Please retry.');
@@ -708,9 +719,8 @@ function adminSaveManualTeams(pin, sessionCode, manualText, optNow) {
  * opening the pre-freeze Vacancy Claiming window for existing WAITLIST players (FCFS).
  */
 function adminFinalizeTeams(pin, sessionCode, optNow) {
-  if (!verifyAdminPin_(pin)) {
-    return err_('UNAUTHORIZED', 'Invalid admin passcode.');
-  }
+  const authErr = requireAdminPin_(pin);
+  if (authErr) return authErr;
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
     return err_('LOCK_TIMEOUT', 'System busy. Please retry.');
@@ -761,9 +771,8 @@ function adminFinalizeTeams(pin, sessionCode, optNow) {
 }
 
 function adminRebuildTeams(pin, sessionCode, optNow) {
-  if (!verifyAdminPin_(pin)) {
-    return err_('UNAUTHORIZED', 'Invalid admin passcode.');
-  }
+  const authErr = requireAdminPin_(pin);
+  if (authErr) return authErr;
   const now = nowMs_(optNow);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sessions = loadSessions_(ss, now);
@@ -781,9 +790,8 @@ function adminRebuildTeams(pin, sessionCode, optNow) {
 }
 
 function adminSaveScheduleRule(pin, ruleInput, optNow) {
-  if (!verifyAdminPin_(pin)) {
-    return err_('UNAUTHORIZED', 'Invalid admin passcode.');
-  }
+  const authErr = requireAdminPin_(pin);
+  if (authErr) return authErr;
   const input = ruleInput || {};
   const code = String(input.sessionCode || '').trim().toUpperCase().replace(/\s+/g, '_');
   if (!/^[A-Z0-9_]{2,32}$/.test(code)) {
@@ -912,9 +920,8 @@ function adminSaveScheduleRule(pin, ruleInput, optNow) {
 }
 
 function adminChangePin(currentPin, newPin) {
-  if (!verifyAdminPin_(currentPin)) {
-    return err_('UNAUTHORIZED', 'Current admin passcode is incorrect.');
-  }
+  const authErr = requireAdminPin_(currentPin, 'Current admin passcode is incorrect.');
+  if (authErr) return authErr;
   const cleanNew = String(newPin == null ? '' : newPin).trim();
   if (cleanNew.length < 4) {
     return err_('INVALID_INPUT', 'New passcode must be at least 4 characters.');
@@ -928,9 +935,8 @@ function adminChangePin(currentPin, newPin) {
  * promotion of W1 -> ACTIVE, and returns refreshed admin state.
  */
 function adminDropPlayer(pin, sessionCode, rawEmail, optNow) {
-  if (!verifyAdminPin_(pin)) {
-    return err_('UNAUTHORIZED', 'Invalid admin passcode.');
-  }
+  const authErr = requireAdminPin_(pin);
+  if (authErr) return authErr;
   const email = normalizeEmail(rawEmail);
   if (!isValidEmail(email)) {
     return err_('INVALID_EMAIL', 'Invalid player email.');
@@ -1066,9 +1072,8 @@ function adminDropPlayer(pin, sessionCode, rawEmail, optNow) {
  * Saves the updated teams to Manual_Teams as the authoritative final roster.
  */
 function adminLateCancelReplace(pin, sessionCode, rawDroppedEmails, rawConfirmedWaitlistEmails, optNow) {
-  if (!verifyAdminPin_(pin)) {
-    return err_('UNAUTHORIZED', 'Invalid admin passcode.');
-  }
+  const authErr = requireAdminPin_(pin);
+  if (authErr) return authErr;
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
     return err_('LOCK_TIMEOUT', 'System busy. Please retry.');
@@ -1087,6 +1092,7 @@ function adminLateCancelReplace(pin, sessionCode, rawDroppedEmails, rawConfirmed
         eventType: 'ROSTER_FROZEN_REJECTED', actorRole: 'ADMIN',
         details: 'adminLateCancelReplace blocked after freeze',
       });
+      flushSafely_();
       return err_('ROSTER_FROZEN', 'Roster is frozen ' + item.win.rosterFreezeHours + ' hour(s) before kickoff.');
     }
 
@@ -1217,9 +1223,8 @@ function adminLateCancelReplace(pin, sessionCode, rawDroppedEmails, rawConfirmed
  * Inline Skill_Level_Audit update (1-5 or blank to clear) in Player Database Master.
  */
 function adminUpdateSkillAudit(pin, rawEmail, rawSkillAudit, optNow) {
-  if (!verifyAdminPin_(pin)) {
-    return err_('UNAUTHORIZED', 'Invalid admin passcode.');
-  }
+  const authErr = requireAdminPin_(pin);
+  if (authErr) return authErr;
   const email = normalizeEmail(rawEmail);
   if (!isValidEmail(email)) {
     return err_('INVALID_EMAIL', 'Invalid player email.');
@@ -1234,8 +1239,38 @@ function adminUpdateSkillAudit(pin, rawEmail, rawSkillAudit, optNow) {
     auditNum = n;
   }
 
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
+    return err_('LOCK_TIMEOUT', 'System busy. Please retry.');
+  }
+
   try {
-    const book = SpreadsheetApp.openById(getProfileSheetId_());
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const now = nowMs_(optNow);
+    const sessions = loadSessions_(ss, now);
+    const frozenSession = sessions.filter(function (s) {
+      return s && s.win && s.win.ok && isRosterFrozen_(s.win, s.rule, now);
+    })[0];
+    if (frozenSession) {
+      appendAuditLog_(ss, {
+        nowMs: now,
+        cycleKey: frozenSession.win.cycleKey,
+        sessionCode: frozenSession.rule.sessionCode,
+        eventType: 'ROSTER_FROZEN_REJECTED',
+        actorRole: 'ADMIN',
+        targetEmail: email,
+        details: 'Blocked adminUpdateSkillAudit inside Roster Freeze window',
+      });
+      flushSafely_();
+      return err_('ROSTER_FROZEN', 'Roster is frozen before kickoff; skill audit updates that alter the active roster are locked.');
+    }
+    const item = chooseSession_(sessions, '', now);
+
+    const profileSheetId = getProfileSheetId_();
+    if (!profileSheetId) {
+      return err_('ENV_NOT_CONFIGURED', 'Environment is not configured (PROFILE_SHEET_ID is missing).');
+    }
+    const book = SpreadsheetApp.openById(profileSheetId);
     const sheet = book.getSheetByName('Profiles') || book.getSheets()[0];
     if (!sheet || sheet.getLastRow() < 2) {
       return err_('PROFILE_NOT_FOUND', 'Profiles sheet is empty.');
@@ -1263,10 +1298,6 @@ function adminUpdateSkillAudit(pin, rawEmail, rawSkillAudit, optNow) {
       }
     } catch (_) {}
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const now = nowMs_(optNow);
-    const sessions = loadSessions_(ss, now);
-    const item = chooseSession_(sessions, '', now);
     if (item && item.win.ok) {
       const profiles = loadProfiles_(true);
       const regs = readRegistrations_(ss);
@@ -1286,20 +1317,26 @@ function adminUpdateSkillAudit(pin, rawEmail, rawSkillAudit, optNow) {
   } catch (e) {
     logError_('adminUpdateSkillAudit', 'SERVER_ERROR', '', '', e);
     return err_('SERVER_ERROR', (e && e.message) || 'Failed to update Skill_Level_Audit.');
+  } finally {
+    lock.releaseLock();
   }
 }
 
 /**
  * Records a No-Show accountability entry in Audit_Log for an ACTIVE player.
  * Allowed after Roster Freeze / Kickoff without altering the frozen roster.
+ * Protected by ScriptLock to serialize concurrent audit appends.
  */
 function adminRecordNoShow(pin, sessionCode, rawEmail, rawNote, optNow) {
-  if (!verifyAdminPin_(pin)) {
-    return err_('UNAUTHORIZED', 'Invalid admin passcode.');
-  }
+  const authErr = requireAdminPin_(pin);
+  if (authErr) return authErr;
   const email = normalizeEmail(rawEmail);
   if (!isValidEmail(email)) {
     return err_('INVALID_EMAIL', 'Invalid player email.');
+  }
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
+    return err_('LOCK_TIMEOUT', 'System busy. Please retry.');
   }
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -1317,7 +1354,7 @@ function adminRecordNoShow(pin, sessionCode, rawEmail, rawNote, optNow) {
     const playerName = match ? match.v.Preferred_Name : email;
     const prevStatus = match ? match.v.Status : 'NONE';
     const note = String(rawNote || '').trim();
-    appendAuditLog_(ss, {
+    const auditRes = appendAuditLog_(ss, {
       nowMs: now,
       cycleKey: item.win.cycleKey,
       sessionCode: item.rule.sessionCode,
@@ -1330,11 +1367,16 @@ function adminRecordNoShow(pin, sessionCode, rawEmail, rawNote, optNow) {
       newStatus: 'NO_SHOW',
       details: note || 'Marked No-Show by admin',
     });
+    if (!auditRes || !auditRes.ok) {
+      return err_('AUDIT_LOG_WRITE_FAILED', (auditRes && auditRes.error) || 'Failed to persist No-Show audit record.');
+    }
     flushSafely_();
     return buildAdminDataInternal_(ss, item.rule.sessionCode, now);
   } catch (e) {
     logError_('adminRecordNoShow', 'SERVER_ERROR', sessionCode, '', e);
     return err_('SERVER_ERROR', (e && e.message) || 'Failed to record No-Show.');
+  } finally {
+    lock.releaseLock();
   }
 }
 
@@ -2346,9 +2388,23 @@ function getRosterPhase(win, rule, finalStatus, nowMs) {
   return 'CLOSED_DRAFTING';
 }
 
+let lastAuditError_ = null;
+
+function getLastAuditError_() {
+  return lastAuditError_;
+}
+
+function resetLastAuditError_() {
+  lastAuditError_ = null;
+}
+
 function appendAuditLog_(ss, entry) {
   try {
-    if (!ss) return;
+    if (!ss) {
+      const msg = 'Spreadsheet handle is missing for Audit_Log append.';
+      lastAuditError_ = { eventType: String((entry && entry.eventType) || ''), error: msg };
+      return { ok: false, code: 'AUDIT_LOG_WRITE_FAILED', error: msg };
+    }
     let sheet = ss.getSheetByName(APP.SHEETS.AUDIT);
     if (!sheet) {
       sheet = createSheet_(ss, APP.SHEETS.AUDIT, APP.AUDIT_HEADERS, []);
@@ -2368,9 +2424,18 @@ function appendAuditLog_(ss, entry) {
     ];
     const rowNum = Math.max(sheet.getLastRow() + 1, 2);
     sheet.getRange(rowNum, 1, 1, row.length).setValues([row]);
+    lastAuditError_ = null;
+    return { ok: true, row: rowNum };
   } catch (e) {
-    // Audit logging must never crash primary mutations
-    try { console.error('[Audit_Log]', e && e.message ? e.message : e); } catch (_) {}
+    const msg = (e && e.message) ? String(e.message) : String(e);
+    lastAuditError_ = {
+      eventType: String((entry && entry.eventType) || ''),
+      cycleKey: String((entry && entry.cycleKey) || ''),
+      error: msg,
+    };
+    try { console.error('[Audit_Log] WRITE_FAILED:', msg); } catch (_) {}
+    if (entry && entry.strict) throw e;
+    return { ok: false, code: 'AUDIT_LOG_WRITE_FAILED', error: msg };
   }
 }
 
@@ -3504,7 +3569,15 @@ function loadProfiles_(forceFresh) {
   }
 
   try {
-    const book = SpreadsheetApp.openById(getProfileSheetId_());
+    const profileSheetId = getProfileSheetId_();
+    if (!profileSheetId) {
+      return {
+        ok: false,
+        code: 'ENV_NOT_CONFIGURED',
+        message: 'Environment is not configured (PROFILE_SHEET_ID is missing).',
+      };
+    }
+    const book = SpreadsheetApp.openById(profileSheetId);
     let sheet = null;
     for (let i = 0; i < APP.PROFILE_SHEET_NAMES.length; i++) {
       const cand = book.getSheetByName(APP.PROFILE_SHEET_NAMES[i]);
@@ -3818,6 +3891,8 @@ if (typeof module !== 'undefined' && module.exports) {
     isRosterFrozen_,
     getRosterPhase,
     appendAuditLog_,
+    getLastAuditError_,
+    resetLastAuditError_,
     assignLateReplacements,
     adminLateCancelReplace,
   };

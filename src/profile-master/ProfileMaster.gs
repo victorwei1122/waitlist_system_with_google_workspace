@@ -170,18 +170,25 @@ function getFormResponseSheets_(ss) {
 }
 
 function appendProfileAuditEvents_(ss, events) {
+  const headers = ['Timestamp', 'Event_Type', 'Player_ID', 'Email', 'Preferred_Name', 'Details'];
   try {
-    const headers = ['Timestamp', 'Event_Type', 'Player_ID', 'Email', 'Preferred_Name', 'Details'];
     let sheet = ss.getSheetByName('Profile_Audit_Log');
     if (!sheet && typeof ss.insertSheet === 'function') {
       sheet = ss.insertSheet('Profile_Audit_Log');
       sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
       sheet.setFrozenRows(1);
     }
-    if (!sheet) return;
+    if (!sheet) {
+      throw new Error('Profile_Audit_Log sheet unavailable.');
+    }
     const startRow = Math.max(sheet.getLastRow() + 1, 2);
     sheet.getRange(startRow, 1, events.length, headers.length).setValues(events);
-  } catch (_) {}
+    return { ok: true, count: events.length };
+  } catch (e) {
+    const msg = (e && e.message) ? String(e.message) : String(e);
+    try { console.error('[Profile_Audit_Log] WRITE_FAILED:', msg); } catch (_) {}
+    throw new Error('PROFILE_AUDIT_WRITE_FAILED: ' + msg);
+  }
 }
 
 function ensureProfilesSheet_(ss) {

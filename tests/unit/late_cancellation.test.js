@@ -147,7 +147,7 @@ describe('L1/L2 Audit_Log, Roster Freeze Rule & Finalized Vacancy Claiming (V1.6
     assert.equal(claimW1.payload.sessionMeta.vacantSlots, 0);
     assert.equal(activeBeforeTeamA.length, 12);
 
-    // 7. Sat 06:35 (FROZEN: within Roster_Freeze_Hours = 1h of 07:30 kickoff) -> ALL mutations rejected with ROSTER_FROZEN
+    // 7. Sat 06:35 (FROZEN: within Roster_Freeze_Hours = 1h of 07:30 kickoff) -> ALL mutating player & admin endpoints rejected with ROSTER_FROZEN
     const tFrozen = new Date(app.zonedWallClockToEpochMs(2026, 12, 5, 6, 35, 'America/Toronto'));
     assert.equal(app.submitRegistration('SAT_AM', 'synth.player27@example.test', tFrozen).code, 'ROSTER_FROZEN');
     assert.equal(app.cancelRegistration('SAT_AM', w1Email, tFrozen).code, 'ROSTER_FROZEN');
@@ -156,6 +156,8 @@ describe('L1/L2 Audit_Log, Roster Freeze Rule & Finalized Vacancy Claiming (V1.6
     assert.equal(app.adminSaveManualTeams('mgsa2026', 'SAT_AM', '', tFrozen).code, 'ROSTER_FROZEN');
     assert.equal(app.adminFinalizeTeams('mgsa2026', 'SAT_AM', tFrozen).code, 'ROSTER_FROZEN');
     assert.equal(app.adminRebuildTeams('mgsa2026', 'SAT_AM', tFrozen).code, 'ROSTER_FROZEN');
+    assert.equal(app.adminLateCancelReplace('mgsa2026', 'SAT_AM', [w1Email], [w2Email], tFrozen).code, 'ROSTER_FROZEN');
+    assert.equal(app.adminUpdateSkillAudit('mgsa2026', w1Email, 4, tFrozen).code, 'ROSTER_FROZEN');
 
     // Read-only views still succeed when FROZEN
     const readPage = app.getPageData('SAT_AM', tFrozen);
@@ -221,5 +223,64 @@ describe('L1/L2 Audit_Log, Roster Freeze Rule & Finalized Vacancy Claiming (V1.6
     assert.equal(nsRes.ok, true);
     assert.equal(nsRes.noShowEmails.includes('synth.player1@example.test'), true);
     assert.equal(nsRes.auditLog.some((ev) => ev.eventType === 'NO_SHOW_RECORDED' && ev.email === 'synth.player1@example.test'), true);
+  });
+
+  it('AT-55: assignLateReplacements optimizes 2-team multi-slot fill (GK priority + skill-spread minimization, 0 existing moved)', () => {
+    const teamA = [
+      { playerId: 'A1', name: 'A1', skill: 5, position: 'MIDFIELD' },
+      { playerId: 'A2', name: 'A2', skill: 5, position: 'DEFENSE' },
+      { playerId: 'A3', name: 'A3', skill: 4, position: 'FORWARD_STRIKER' },
+    ];
+    const teamB = [
+      { playerId: 'B1', name: 'B1', skill: 3, position: 'GOALKEEPER' },
+      { playerId: 'B2', name: 'B2', skill: 3, position: 'MIDFIELD' },
+      { playerId: 'B3', name: 'B3', skill: 2, position: 'DEFENSE' },
+    ];
+    const lockedTeams = [
+      { label: 'Team A', players: teamA },
+      { label: 'Team B', players: teamB },
+    ];
+    const vacancies = [
+      { teamIndex: 0, slotIndex: 3, neededGk: true },
+      { teamIndex: 1, slotIndex: 3, neededGk: false },
+    ];
+    const replacements = [
+      { playerId: 'R-GK', name: 'RepGK', skill: 2, position: 'GOALKEEPER' },
+      { playerId: 'R-HI', name: 'RepHigh', skill: 5, position: 'FORWARD_STRIKER' },
+    ];
+
+    const res = app.assignLateReplacements(lockedTeams, vacancies, replacements);
+    assert.deepEqual(res.teams[0].players.slice(0, 3).map((p) => p.playerId), ['A1', 'A2', 'A3']);
+    assert.deepEqual(res.teams[1].players.slice(0, 3).map((p) => p.playerId), ['B1', 'B2', 'B3']);
+    assert.equal(res.teams[0].players[3].playerId, 'R-GK');
+    assert.equal(res.teams[1].players[3].playerId, 'R-HI');
+    assert.equal(res.teams[0].skillTotal, 16);
+    assert.equal(res.teams[1].skillTotal, 13);
+    assert.equal(Math.abs(res.teams[0].skillTotal - res.teams[1].skillTotal), 3);
+  });
+
+  it('P1: adminRecordNoShow enforces ScriptLock and surfaces Audit_Log write failures without silent loss', () => {
+    env = createTestEnv(app, { profileCount: 5, envName: 'qa' });
+    const tKickoff = new Date(app.zonedWallClockToEpochMs(2026, 12, 5, 7, 35, 'America/Toronto'));
+
+    env.setLockAvailable(false);
+    const busy = app.adminRecordNoShow('mgsa2026', 'SAT_AM', 'synth.player1@example.test', 'Late', tKickoff);
+    assert.equal(busy.ok, false);
+    assert.equal(busy.code, 'LOCK_TIMEOUT');
+
+    env.setLockAvailable(true);
+    app.resetLastAuditError_();
+    const auditSheet = env.mainSs.getSheetByName('Audit_Log');
+    const origGetRange = auditSheet.getRange.bind(auditSheet);
+    auditSheet.getRange = (...args) => {
+      const r = origGetRange(...args);
+      r.setValues = () => { throw new Error('Simulated Audit_Log disk failure'); };
+      return r;
+    };
+
+    const failRes = app.adminRecordNoShow('mgsa2026', 'SAT_AM', 'synth.player1@example.test', 'No show', tKickoff);
+    assert.equal(failRes.ok, false);
+    assert.equal(failRes.code, 'AUDIT_LOG_WRITE_FAILED');
+    assert.ok(app.getLastAuditError_().error.includes('Simulated Audit_Log disk failure'));
   });
 });

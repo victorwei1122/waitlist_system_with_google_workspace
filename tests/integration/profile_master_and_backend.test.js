@@ -57,6 +57,33 @@ describe('L2 Integration — ProfileMaster.gs Form Sync, UUID Reuse & Child Prof
     assert.equal(updatedParent[4], 4); // Skill_Level_Self updated
     assert.equal(updatedParent[5], 5); // Admin Skill_Level_Audit preserved!
     assert.equal(updatedParent[6], 'MIDFIELD');
+
+    // AT-56: Verify Profile_Audit_Log records PROFILE_CREATED (parent + child) and PROFILE_UPDATED (parent)
+    const auditSheet = profileBook.getSheetByName('Profile_Audit_Log');
+    assert.ok(auditSheet, 'Profile_Audit_Log sheet must be created');
+    const auditRows = auditSheet.getRange(2, 1, auditSheet.getLastRow() - 1, 6).getValues();
+    const createdEvents = auditRows.filter((r) => r[1] === 'PROFILE_CREATED');
+    const updatedEvents = auditRows.filter((r) => r[1] === 'PROFILE_UPDATED');
+    assert.equal(createdEvents.length, 2, 'Expected 2 PROFILE_CREATED events (parent + child)');
+    assert.equal(updatedEvents.length, 1, 'Expected 1 PROFILE_UPDATED event for parent update');
+    assert.equal(updatedEvents[0][2], parentPid);
+    assert.equal(updatedEvents[0][3], 'parent@example.test');
+
+    // P1: Verify Profile_Audit_Log write failures are surfaced (never silently swallowed)
+    const origAuditGetRange = auditSheet.getRange.bind(auditSheet);
+    auditSheet.getRange = (...args) => {
+      const r = origAuditGetRange(...args);
+      r.setValues = () => { throw new Error('Simulated Profile_Audit_Log write failure'); };
+      return r;
+    };
+    respSheet.getRange(5, 1, 1, 6).setValues([
+      [new Date('2026-12-03T10:00:00Z'), 'third@example.test', 'Third Player', 'Under 30', 3, 'Midfield'],
+    ]);
+    assert.throws(
+      () => pm.onProfileFormSubmit(),
+      /PROFILE_AUDIT_WRITE_FAILED/,
+      'Profile_Audit_Log write failures must be surfaced'
+    );
   });
 });
 

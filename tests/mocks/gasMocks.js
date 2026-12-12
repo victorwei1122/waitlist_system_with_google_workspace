@@ -197,6 +197,7 @@ function createGasGlobals({
   const cacheStore = {};
   let uuidCounter = 0;
   let flushCount = 0;
+  const callEvents = [];
 
   global.SpreadsheetApp = {
     getActiveSpreadsheet: () => mainSs,
@@ -206,14 +207,51 @@ function createGasGlobals({
     },
     getUi: () => { throw new Error('headless'); },
     ProtectionType: { RANGE: 'RANGE' },
-    flush: () => { flushCount++; },
+    flush: () => {
+      flushCount++;
+      callEvents.push('flush');
+    },
   };
 
   global.LockService = {
     getScriptLock: () => ({
-      tryLock: () => lockAvailable,
-      releaseLock: () => {},
+      tryLock: () => {
+        callEvents.push(lockAvailable ? 'tryLock:ok' : 'tryLock:fail');
+        return lockAvailable;
+      },
+      releaseLock: () => {
+        callEvents.push('releaseLock');
+      },
     }),
+  };
+
+  global.HtmlService = {
+    createTemplateFromFile: (templateName) => {
+      const tpl = {
+        _templateName: templateName,
+        evaluate() {
+          const out = {
+            _templateName: templateName,
+            _templateVars: { ...tpl },
+            _title: '',
+            _metaTags: [],
+            setTitle(title) {
+              this._title = title;
+              return this;
+            },
+            addMetaTag(name, content) {
+              this._metaTags.push({ name, content });
+              return this;
+            },
+            getTitle() {
+              return this._title;
+            },
+          };
+          return out;
+        },
+      };
+      return tpl;
+    },
   };
 
   global.PropertiesService = {
@@ -254,6 +292,8 @@ function createGasGlobals({
   return {
     setLockAvailable: (v) => { lockAvailable = Boolean(v); },
     getFlushCount: () => flushCount,
+    getCallEvents: () => callEvents.slice(),
+    clearCallEvents: () => { callEvents.length = 0; },
     propsStore,
     cacheStore,
   };
@@ -267,6 +307,7 @@ function clearGasGlobals() {
   delete global.ScriptApp;
   delete global.Session;
   delete global.Utilities;
+  delete global.HtmlService;
 }
 
 module.exports = {

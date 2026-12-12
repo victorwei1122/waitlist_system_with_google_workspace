@@ -159,15 +159,29 @@ function makeEnv(profileCount = 15, opts = {}) {
   profileSs.sheets.push(new MockSheet('Profiles', pRows));
 
   let lockAvailable = true;
+  const legacyProfileSheetId = 'LEGACY-TEST-PROFILES';
+  const legacyProps = {
+    ENV_NAME: 'qa',
+    PROFILE_SHEET_ID: legacyProfileSheetId,
+    PROFILE_FORM_URL: 'https://example.test/legacy-form',
+  };
+  global.PropertiesService = {
+    getScriptProperties: () => ({
+      getProperty: (k) => (Object.prototype.hasOwnProperty.call(legacyProps, k) ? legacyProps[k] : null),
+      getProperties: () => ({ ...legacyProps }),
+      setProperties: (u) => Object.assign(legacyProps, u),
+    }),
+  };
   global.SpreadsheetApp = {
     getActiveSpreadsheet: () => mainSs,
     openById: (id) => {
       if (opts.profileUnavailable) throw new Error('Access denied');
-      if (id === app.APP.PROFILE_SHEET_ID) return profileSs;
+      if (id === legacyProfileSheetId) return profileSs;
       throw new Error('Unknown sheet');
     },
     getUi: () => { throw new Error('headless'); },
     ProtectionType: { RANGE: 'RANGE' },
+    flush: () => {},
   };
   global.LockService = {
     getScriptLock: () => ({
