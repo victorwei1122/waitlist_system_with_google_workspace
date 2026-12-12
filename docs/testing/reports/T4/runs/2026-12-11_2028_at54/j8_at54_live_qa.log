@@ -1,0 +1,10 @@
+
+Running 1 test using 1 worker
+
+[1/1] tests/e2e/qa_e2e.spec.js:369:3 › T4 Live Google QA End-to-End Verification › J8 (AT-54): Live simultaneous concurrent claimVacancy race under ScriptLock (opt-in via E2E_RUN_MUTATIONS=1)
+tests/e2e/qa_e2e.spec.js:369:3 › T4 Live Google QA End-to-End Verification › J8 (AT-54): Live simultaneous concurrent claimVacancy race under ScriptLock (opt-in via E2E_RUN_MUTATIONS=1)
+[J8 AT-54 LIVE RACE] W1: 1 Sign Up or Cancel ⚡ Finalized Teams — Vacancy Claiming Open (freezes at Sat, Dec 12 · 1:39 AM). All spots are currently filled. If a player cancels before freeze, Waiting List players can claim the spot here. Search your Name or Email (you can also sign up f
+
+[J8 AT-54 LIVE RACE] W2: 1 Sign Up or Cancel ⚡ Finalized Teams — Vacancy Claiming Open (freezes at Sat, Dec 12 · 1:39 AM). All spots are currently filled. If a player cancels before freeze, Waiting List players can claim the spot here. Search your Name or Email (you can also sign up f
+
+  1 passed (2.3m)

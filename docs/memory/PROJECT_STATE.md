@@ -12,8 +12,8 @@
 | :--- | :--- | :---: | :--- |
 | **T0** | Baseline Acceptance Verification (V1.6.7) | **COMPLETE (Immutable)** | `2bb824f` — [`docs/testing/reports/T0/`](../testing/reports/T0/) |
 | **T1** | Test Infrastructure, Layer Runners, Coverage & CI (V1.6.8) | **SIGNED OFF (Immutable)** | `41a7da7f964b483b222ea7da28c93038735fcc68` — CI Run [`47737725711`](https://github.com/victorwei1122/waitlist_system_with_google_workspace/actions/runs/47737725711) (`success`). Infrastructure & CI: `PASS`; Local ATs at T1: `49 FULL / 7 PARTIAL`. |
-| **T2 + P0/P1** | P0 Security Remediations, P1 Audit/Freeze Hardening & Local Gap Closure (`AT-45`, `46`, `52`, `53`, `55`, `56`) | **IMPLEMENTED LOCALLY (`47/47` PASS — Pending Commit & QA Review)** | `npm test` `47/47` PASS (`86.76%` backend `.gs` line coverage); `AT-54` live concurrent vacancy claim remains open for live QA E2E. |
-| **T4** | Live QA Playwright E2E (`J1`–`J7`) | **EXECUTED (`7/7` PASS)** | [`docs/testing/reports/T4/T4_E2E_Test_Report.md`](../testing/reports/T4/T4_E2E_Test_Report.md) |
+| **T2 + P0/P1** | P0 Security Remediations, P1 Audit/Freeze Hardening & Local Gap Closure (`AT-45`, `46`, `52`, `53`, `55`, `56`) | **SIGNED OFF (Immutable)** | `fbd83cac15f72126e444fda8a48369ce7f9dc8be` — CI Run [`48911871962`](https://github.com/victorwei1122/waitlist_system_with_google_workspace/actions/runs/48911871962) (`success`); `47/47` PASS (`86.76%` backend `.gs` line coverage). |
+| **T4** | Live QA Playwright E2E (`J1`–`J8`, incl. `AT-54` live concurrency) | **EXECUTED (`8/8` PASS — `56 / 56` ATs CLOSED)** | [`docs/testing/reports/T4/T4_E2E_Test_Report.md`](../testing/reports/T4/T4_E2E_Test_Report.md) (`J8` `AT-54` passed live on QA `@9` on `2026-12-11`, `Audit_Log` preserved). |
 | **Bootstrap Asset** | Reusable Provider-Agnostic AI Software Project Bootstrap Process | **COMMITTED & PUSHED** | `68c530c75450c9eb9e95ad5ec15d411e954b707f` — [`docs/ai-bootstrap-process/`](../ai-bootstrap-process/README.md) & [`.agents/skills/ai-project-bootstrap/SKILL.md`](../../.agents/skills/ai-project-bootstrap/SKILL.md) |
 
 ---

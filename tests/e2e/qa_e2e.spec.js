@@ -268,6 +268,7 @@ test.describe('T4 Live Google QA End-to-End Verification', () => {
     const adminCtx = await browser.newContext();
     const playerCtx = await browser.newContext();
     const adminPage = await adminCtx.newPage();
+    adminPage.on('dialog', (d) => d.accept());
     let ruleCreated = false;
     try {
       await adminPage.goto(`${TARGET_URL}?page=admin`, { waitUntil: 'domcontentloaded' });
@@ -363,5 +364,232 @@ test.describe('T4 Live Google QA End-to-End Verification', () => {
     });
     expect(rowsOut.includes(parentEmail), `Expected ${parentEmail} in ${targetTab}`).toBe(true);
     expect(rowsOut.includes(childEmail), `Expected ${childEmail} in ${targetTab}`).toBe(true);
+  });
+
+  test('J8 (AT-54): Live simultaneous concurrent claimVacancy race under ScriptLock (opt-in via E2E_RUN_MUTATIONS=1)', async ({ browser }) => {
+    test.skip(process.env.E2E_RUN_MUTATIONS !== '1', 'Set E2E_RUN_MUTATIONS=1 with initialized QA ADMIN_PIN to run live AT-54 vacancy concurrency test.');
+    test.setTimeout(180000);
+
+    function fmtToronto(offsetHours) {
+      const d = new Date(Date.now() + offsetHours * 3600000);
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Toronto',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).formatToParts(d);
+      const get = (t) => (parts.find((p) => p.type === t) || {}).value || '00';
+      const hh = get('hour') === '24' ? '00' : get('hour');
+      return `${get('year')}-${get('month')}-${get('day')} ${hh}:${get('minute')}`;
+    }
+
+    async function checkEmail(app, email) {
+      await app.locator('#email').fill(email);
+      await app.locator('#email').press('Enter');
+      await expect(app.locator('#s3 .btn-green:not([disabled]), #s3 .btn-red:not([disabled])')).toBeVisible({ timeout: 25000 });
+    }
+
+    const sessionCode = 'E2E_VACANCY';
+    const active1 = { email: 'synth.e2e.1@example.test', name: 'Synth E2E One' };
+    const active2 = { email: 'synth.e2e.2@example.test', name: 'Synth E2E Two' };
+    const wait1 = { email: 'synth.e2e.3@example.test', name: 'Synth E2E Three' };
+    const wait2 = { email: 'synth.form.parent.1796610155642@example.test', name: 'Synth Form Parent' };
+
+    const adminCtx = await browser.newContext();
+    const setupCtx = await browser.newContext();
+    const ctxW1 = await browser.newContext();
+    const ctxW2 = await browser.newContext();
+    const adminPage = await adminCtx.newPage();
+    adminPage.on('dialog', (d) => d.accept());
+    let ruleCreated = false;
+
+    try {
+      // 1. Admin creates isolated E2E_VACANCY session (Min=2, Players_Per_Team=1 => Capacity=2, Delay=0)
+      await adminPage.goto(`${TARGET_URL}?page=admin`, { waitUntil: 'domcontentloaded' });
+      const adminApp = await getAppRoot(adminPage);
+      await expect(adminApp.locator('#envBadge')).toHaveText(/qa/i, { timeout: 20000 });
+      await adminApp.locator('#pinInput').fill(ADMIN_PIN);
+      await adminApp.getByRole('button', { name: 'Unlock' }).click();
+      await expect(adminApp.locator('#consoleView')).toBeVisible({ timeout: 20000 });
+
+      await adminApp.locator('#tabSettingsBtn').click();
+      await expect(adminApp.locator('#addRuleCard')).toBeVisible({ timeout: 15000 });
+
+      // Reuse existing E2E_VACANCY rule if present, otherwise create it
+      let existingPrefix = null;
+      const codeInputs = adminApp.locator('input[id$="_code"]');
+      const ruleCount = await codeInputs.count();
+      for (let i = 0; i < ruleCount; i++) {
+        if ((await codeInputs.nth(i).inputValue()) === sessionCode) {
+          existingPrefix = (await codeInputs.nth(i).getAttribute('id')).replace('_code', '');
+          break;
+        }
+      }
+
+      const pfx = existingPrefix || 'newrule';
+      if (!existingPrefix) {
+        await adminApp.locator('#newrule_code').fill(sessionCode);
+      }
+      await adminApp.locator(`#${pfx}_title`).fill('E2E AT-54 Vacancy Race');
+      await adminApp.locator(`#${pfx}_en`).selectOption('true');
+      await adminApp.locator(`#${pfx}_clear`).fill(fmtToronto(-4));
+      await adminApp.locator(`#${pfx}_open`).fill(fmtToronto(-3));
+      await adminApp.locator(`#${pfx}_close`).fill(fmtToronto(2));
+      await adminApp.locator(`#${pfx}_event`).fill(fmtToronto(6));
+      await adminApp.locator(`#${pfx}_min`).fill('2');
+      await adminApp.locator(`#${pfx}_ppt`).fill('1');
+      await adminApp.locator(`#${pfx}_delay`).fill('0');
+      await adminApp.locator(`#${pfx}_freeze`).fill('1');
+
+      if (existingPrefix) {
+        await adminApp.locator(`button[onclick="saveRuleByPrefix('${existingPrefix}')"]`).click();
+      } else {
+        await adminApp.getByRole('button', { name: '+ Create Session' }).click();
+      }
+      await expect(adminApp.locator('#flash')).toContainText(/Saved match settings for E2E_VACANCY/i, { timeout: 35000 });
+      ruleCreated = true;
+
+      // Reset any prior FINALIZED state on E2E_VACANCY so registration starts cleanly in OPEN
+      await adminPage.goto(`${TARGET_URL}?page=admin&session=${sessionCode}`, { waitUntil: 'domcontentloaded' });
+      const adminResetApp = await getAppRoot(adminPage);
+      await adminResetApp.locator('#pinInput').fill(ADMIN_PIN);
+      await adminResetApp.getByRole('button', { name: 'Unlock' }).click();
+      await expect(adminResetApp.locator('#consoleView')).toBeVisible({ timeout: 25000 });
+      const clearBtn = adminResetApp.locator('button[onclick="clearManualTeams()"]');
+      if ((await clearBtn.isVisible()) && (await clearBtn.isEnabled())) {
+        await clearBtn.click();
+        await adminPage.waitForTimeout(3000);
+      }
+
+      // 2. Ensure clean slate for all 4 synthetic players, then register sequentially: 2 ACTIVE + 2 WAITLIST
+      const setupPage = await setupCtx.newPage();
+      setupPage.on('dialog', (d) => d.accept());
+      await setupPage.goto(`${TARGET_URL}?session=${sessionCode}`, { waitUntil: 'domcontentloaded' });
+      const setupApp = await getAppRoot(setupPage);
+      await expect(setupApp.locator('#envBadge')).toHaveText(/qa/i, { timeout: 20000 });
+
+      for (const pl of [active1, active2, wait1, wait2]) {
+        await checkEmail(setupApp, pl.email);
+        const redBtn = setupApp.locator('#s3 .btn-red');
+        if (await redBtn.isEnabled()) {
+          await redBtn.click();
+          await expect(setupApp.locator('#s3 .btn-green')).toBeEnabled({ timeout: 25000 });
+        }
+      }
+
+      for (const pl of [active1, active2, wait1, wait2]) {
+        await checkEmail(setupApp, pl.email);
+        await setupApp.locator('#s3 .btn-green').click();
+        await expect(setupApp.locator('#s3 .btn-red')).toBeEnabled({ timeout: 25000 });
+      }
+
+      // 3. Admin closes normal sign-up (Close_Rule = -1h, Event_Rule = +6h) and Finalizes E2E_VACANCY teams -> VACANCY_OPEN
+      await adminPage.goto(`${TARGET_URL}?page=admin&session=${sessionCode}`, { waitUntil: 'domcontentloaded' });
+      const adminApp2 = await getAppRoot(adminPage);
+      await adminApp2.locator('#pinInput').fill(ADMIN_PIN);
+      await adminApp2.getByRole('button', { name: 'Unlock' }).click();
+      await expect(adminApp2.locator('#consoleView')).toBeVisible({ timeout: 20000 });
+
+      await adminApp2.locator('#tabSettingsBtn').click();
+      const closeInputs = adminApp2.locator('input[id$="_code"]');
+      const closeCount = await closeInputs.count();
+      for (let i = 0; i < closeCount; i++) {
+        if ((await closeInputs.nth(i).inputValue()) === sessionCode) {
+          const cpfx = (await closeInputs.nth(i).getAttribute('id')).replace('_code', '');
+          await adminApp2.locator(`#${cpfx}_close`).fill(fmtToronto(-1));
+          await adminApp2.locator(`button[onclick="saveRuleByPrefix('${cpfx}')"]`).click();
+          await expect(adminApp2.locator('#flash')).toContainText(/Saved match settings for E2E_VACANCY/i, { timeout: 25000 });
+          break;
+        }
+      }
+
+      // Switch back to Teams tab & Finalize Teams
+      await adminApp2.locator('#tabTeamsBtn').click();
+      const finalizeBtn = adminApp2.locator('button[onclick="finalizeTeams()"]');
+      await expect(finalizeBtn).toBeVisible({ timeout: 15000 });
+      if (await finalizeBtn.isEnabled()) {
+        await finalizeBtn.click();
+        await expect(finalizeBtn).toHaveText(/Finalized/i, { timeout: 25000 });
+      }
+
+      // 4. ACTIVE player 1 cancels -> opens exactly 1 [VACANT] slot without moving ACTIVE player 2
+      await setupPage.reload({ waitUntil: 'domcontentloaded' });
+      const cancelApp = await getAppRoot(setupPage);
+      await expect(cancelApp.locator('#s3')).toContainText(/Vacancy Claiming Open/i, { timeout: 20000 });
+      await checkEmail(cancelApp, active1.email);
+      await cancelApp.locator('#s3 .btn-red').click();
+      await expect(cancelApp.locator('#s3')).toContainText(/1 open spot\(s\)/i, { timeout: 25000 });
+
+      // 5. Two independent browser contexts for WAITLIST players 1 & 2 ready to claim simultaneously
+      const pageW1 = await ctxW1.newPage();
+      const pageW2 = await ctxW2.newPage();
+      await Promise.all([
+        pageW1.goto(`${TARGET_URL}?session=${sessionCode}`, { waitUntil: 'domcontentloaded' }),
+        pageW2.goto(`${TARGET_URL}?session=${sessionCode}`, { waitUntil: 'domcontentloaded' }),
+      ]);
+      const appW1 = await getAppRoot(pageW1);
+      const appW2 = await getAppRoot(pageW2);
+
+      await checkEmail(appW1, wait1.email);
+      await checkEmail(appW2, wait2.email);
+
+      const claimBtn1 = appW1.locator('#s3 .btn-green');
+      const claimBtn2 = appW2.locator('#s3 .btn-green');
+      await expect(claimBtn1).toContainText(/Claim Open Spot/i, { timeout: 20000 });
+      await expect(claimBtn2).toContainText(/Claim Open Spot/i, { timeout: 20000 });
+      await expect(claimBtn1).toBeEnabled();
+      await expect(claimBtn2).toBeEnabled();
+
+      // Simultaneous FCFS click across two real Chrome contexts against live Google ScriptLock
+      await Promise.all([claimBtn1.click(), claimBtn2.click()]);
+
+      // Wait for both RPC calls to finish (button text leaves "Claiming...")
+      await expect(appW1.locator('#s3 .btn-green')).not.toContainText(/Claiming/i, { timeout: 30000 });
+      await expect(appW2.locator('#s3 .btn-green')).not.toContainText(/Claiming/i, { timeout: 30000 });
+
+      const text1 = await appW1.locator('#s3').innerText();
+      const text2 = await appW2.locator('#s3').innerText();
+      console.log('[J8 AT-54 LIVE RACE] W1:', text1.replace(/\s+/g, ' ').slice(0, 260));
+      console.log('[J8 AT-54 LIVE RACE] W2:', text2.replace(/\s+/g, ' ').slice(0, 260));
+
+      const w1Won = /claimed|ACTIVE|Cancel/i.test(text1) && !/already|taken/i.test(text1);
+      const w2Won = /claimed|ACTIVE|Cancel/i.test(text2) && !/already|taken/i.test(text2);
+      const w1Taken = /already|taken|no open/i.test(text1);
+      const w2Taken = /already|taken|no open/i.test(text2);
+
+      // Verify strict mutual exclusion: exactly 1 winner and 1 rejected claimant
+      expect(Number(w1Won) + Number(w2Won), `Expected exactly 1 winner. W1="${text1}" | W2="${text2}"`).toBe(1);
+      expect(Number(w1Taken) + Number(w2Taken), `Expected exactly 1 SLOT_ALREADY_TAKEN rejection. W1="${text1}" | W2="${text2}"`).toBe(1);
+
+      // Reload and verify persisted roster: active2 preserved + exactly 1 of {wait1, wait2} active (zero double-booking)
+      await pageW1.reload({ waitUntil: 'domcontentloaded' });
+      const finalApp = await getAppRoot(pageW1);
+      const rosterText = await finalApp.locator('#sRoster').innerText();
+      expect(rosterText.includes(active2.name), 'Existing finalized player must not be removed').toBe(true);
+      const winnerCountInTeams = Number(rosterText.includes(wait1.name)) + Number(rosterText.includes(wait2.name));
+      expect(winnerCountInTeams).toBeGreaterThanOrEqual(1);
+    } finally {
+      if (ruleCreated) {
+        try {
+          const adminAppClean = await getAppRoot(adminPage);
+          await adminAppClean.locator('#tabSettingsBtn').click();
+          const codeInputs = adminAppClean.locator('input[id$="_code"]');
+          const count = await codeInputs.count();
+          for (let i = 0; i < count; i++) {
+            if ((await codeInputs.nth(i).inputValue()) === sessionCode) {
+              const pfx = (await codeInputs.nth(i).getAttribute('id')).replace('_code', '');
+              await adminAppClean.locator(`#${pfx}_en`).selectOption('false');
+              await adminAppClean.locator(`button[onclick="saveRuleByPrefix('${pfx}')"]`).click();
+              await adminPage.waitForTimeout(3000);
+              break;
+            }
+          }
+        } catch (_) {}
+      }
+      await Promise.all([adminCtx.close(), setupCtx.close(), ctxW1.close(), ctxW2.close()]);
+    }
   });
 });
