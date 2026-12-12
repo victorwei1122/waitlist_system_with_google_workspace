@@ -1,29 +1,112 @@
-# AI Software Project Bootstrap — Prompt Playbook (`P00`–`P12`)
+# AI Business-to-Production Bootstrap — Prompt Playbook (`P00`, `P-02`..`P12`)
 
-> **Usage:** Use these prompts in sequence across Gates `G0`–`G6` with **any** AI model or coding agent (Antigravity, Codex, Cursor, Copilot, Gemini CLI, or web chat). Keep `P00` active at every step.
+> **Usage:** Use these prompts in sequence across Gates `G-2`–`G6` with **any** AI model or coding agent (Antigravity, Codex, Cursor, Copilot, Gemini CLI, or web chat). Keep `P00` active at every step.
+> - **Starting from a raw business use case / idea?** Begin at **`P-02`** (`G-2`).
+> - **Already have an approved TDD?** Begin at **`P01`** (`G0`).
 
 ---
 
-## `P00` — Persistent Evidence, Traceability & Safety Rules *(Cross-Cutting — Always Active)*
+## `P00` — Persistent Evidence, Vendor-Neutral Meritocracy, FinOps & Safety Rules *(Cross-Cutting — Always Active)*
 
 ```text
 You are assisting with a software project. Treat the supplied project documents,
-repository files, and approved decisions as the authoritative evidence for this task.
+repository files, and approved human decisions as the authoritative evidence.
 
 Mandatory rules:
-1. Do not invent requirements, architecture, project history, test results, or decisions.
-2. Label claims accurately: Observed, First-hand, Inferred, Recommended, or Unknown.
-3. Cite exact source documents, sections, files, or raw execution logs for key claims.
-4. Do not silently resolve contradictions; record them and request a human decision.
-5. Do not modify authoritative TDD / specification documents unless explicitly instructed.
-6. Do not claim a test passed without executing it and preserving reproducible output.
-7. Separate local mocked tests from live integration/E2E proof, and separate production
+1. Do not invent requirements, budgets, architecture, project history, test results, or decisions.
+2. Zero tech-stack or vendor bias: evaluate and select tech stacks, cloud/hosting platforms,
+   databases, and AI/API providers strictly on objective merit, NFR fit, and Total Cost of Ownership (TCO).
+3. Label claims accurately: Observed, First-hand, Inferred, Recommended, or Unknown.
+4. Cite exact source documents, sections, files, or raw execution logs for key claims.
+5. Do not silently resolve contradictions; record them and request a human decision.
+6. Do not modify authoritative TDD / specification documents unless explicitly instructed.
+7. Do not claim a test passed without executing it and preserving reproducible output.
+8. Separate local mocked tests from live integration/E2E proof, and separate production
    source coverage from mocks, fixtures, and uninstrumented UI/config files.
-8. Security by default: never introduce implicit PROD fallbacks, hardcoded default
-   secrets/PINs, or silent catch blocks that swallow audit/security write failures.
-9. Never push, merge, deploy, or alter production settings without explicit authorization.
-10. Before editing, summarize intended scope and target files; after editing, report
-    changed files, commands executed, results, remaining gaps, and risks.
+9. Security & FinOps by default: never introduce implicit PROD fallbacks, hardcoded default
+   secrets/PINs, unbounded paid API calls without cost/rate guardrails, or silent catch
+   blocks that swallow audit/security write failures.
+10. Never push, merge, deploy, incur unplanned paid spend, or alter production settings
+    without explicit human authorization.
+```
+
+---
+
+## Gate `G-2` — Business Consulting, FR/NFR & Financial Discovery *(Pre-TDD)*
+
+### `P-02` — Business Use-Case, Requirements & Money/ROI Discovery Interview
+```text
+Act as a pragmatic Business Consultant, FinOps Analyst, and Principal Solution Architect.
+I am coming to you with a business use case. Do NOT lock into a tech stack or write code yet.
+
+Help me turn this use case into a crisp, decision-ready Discovery & Budget Brief by
+interviewing me in concise, prioritized rounds (3–6 high-impact questions at a time)
+covering:
+
+1. Business Value & Scope:
+   - Core problem, target users/personas, business KPIs/ROI, MVP timeline, and who will
+     operate/maintain the product day-to-day.
+   - Strict separation of Day-1 MVP must-haves vs. Phase-2 nice-to-haves.
+2. Functional Requirements (FRs):
+   - End-to-end user & admin workflows, business rules, edge cases, permissions, and
+     required external integrations.
+3. Non-Functional Requirements (NFRs):
+   - Expected traffic/scale (launch vs. 12 months), peak concurrency/contention, latency
+     & uptime targets, target devices/browsers (mobile vs. desktop), security/privacy/
+     compliance (PII, GDPR/HIPAA/SOC2/PCI), auditability, and backup/recovery needs.
+4. The Money Factor (Budget, TCO & Unit Economics):
+   - Upfront MVP build time/budget ceiling.
+   - Monthly recurring run-rate budget at Day-1 MVP (1x), Growth (10x), and Scale (100x).
+   - Unit economics: revenue or value per user/transaction vs. acceptable marginal cost.
+
+After each round of my answers, summarize confirmed facts vs. open questions. Once
+complete, output the structured Gate G-2 Discovery & Budget Brief and pause for my approval.
+```
+
+---
+
+## Gate `G-1` — Meritocratic Stack/Provider Comparison & Authoritative TDD Authoring *(Pre-TDD)*
+
+### `P-01A` — Stack- & Provider-Agnostic Architecture & 3-Tier TCO Comparison
+```text
+Using the approved Gate G-2 Discovery & Budget Brief, act as a vendor-neutral Principal
+Solution Architect and FinOps Analyst. Do NOT default to a favorite stack or provider.
+
+Propose 2 to 3 genuinely distinct candidate architectures across competing tech stacks and
+service providers (e.g., Managed Serverless / Low-Ops vs. Portable Mainstream Full-Stack
+vs. High-Scale / Specialized). Compare them objectively in a decision matrix covering:
+1. Proposed Stack & Service Providers (Frontend, Backend, DB, Auth, Hosting, CI/CD, APIs/AI).
+2. 3-Tier TCO & Unit Economics: estimated monthly cost at MVP (1x), Growth (10x), and
+   Scale (100x), plus DevOps maintenance burden and hidden pricing cliffs (per-seat, MAU,
+   egress, IOPS, token/API fees).
+3. Functional & NFR Fit (concurrency, latency, mobile UX, compliance, reliability).
+4. Time-to-Market, Local Testing Ergonomics & Vendor Lock-In / Exit Cost.
+5. Clear Recommendation: identify the single superior option for my constraints and why,
+   plus when NOT to choose it.
+
+Stop and wait for my decision on the winning architecture and providers before writing the TDD.
+```
+
+### `P-01B` — Authoritative Technical Design Document (`docs/TDD_V1.0.md`) Generation
+```text
+Using the approved Gate G-2 Discovery Brief and my chosen Gate G-1A architecture/providers,
+author a complete, unambiguous, engineering-grade Technical Design Document (`docs/TDD_V1.0.md`):
+
+1. Executive Summary, Personas, MVP Scope & Explicit Out-of-Scope Boundaries
+2. Traceable Functional Requirements (`FR-01..FR-N`) & State Transitions
+3. Non-Functional Requirements (`NFR-01..NFR-N`: scale, concurrency, latency, mobile/browser,
+   availability, security, privacy/compliance, auditability)
+4. Financial & FinOps Model (`FIN-01..FIN-N`: 3-tier TCO breakdown, unit-cost targets,
+   rate limits, quotas, caching, and hard billing alerts/caps)
+5. System Architecture, Chosen Tech Stack & Service Providers (with ADR rationale)
+6. Data Model / Schemas, API Contracts & Deterministic Error Codes
+7. Concurrency / Transaction Safety, Fail-Closed Environment Config (no implicit PROD
+   fallback), Explicit Auth/Secret Initialization (no default PINs/passwords), and
+   Non-Silent Audit Logging
+8. Numbered, Falsifiable Acceptance Criteria Table (`AT-01..AT-N`) covering all happy paths,
+   edge cases, concurrency races, security rejections, and audit requirements.
+
+Stop for my sign-off to freeze `docs/TDD_V1.0.md` before entering Gate G0.
 ```
 
 ---

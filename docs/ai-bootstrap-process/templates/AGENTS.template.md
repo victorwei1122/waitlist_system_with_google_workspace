@@ -28,7 +28,7 @@ Read these before making changes:
 
 ## 3. Non-Negotiable Guardrails
 1. **Fail-Closed Environments:** Never default unconfigured or local runs to `PROD`. Never run automated tests against `PROD`.
-2. **No Hardcoded Secrets:** Never commit credentials, API keys, PII, or hardcoded default admin PINs/passwords.
+2. **No Hardcoded Secrets & Cost Guardrails:** Never commit credentials, API keys, PII, or hardcoded default admin PINs/passwords; respect approved rate/quota/FinOps limits (`FIN-xx`).
 3. **Immutable History:** Never alter signed-off stage reports or raw execution logs.
 4. **Honest Evidence Reporting:**
    - Never claim a test passed without running it.
@@ -54,5 +54,9 @@ Read these before making changes:
 
 ## 5. Portable Skills (`.agents/skills/`)
 Load the relevant Skill before specialized work:
-- `<skill-1>`: `<path>` — `<when to use>`
-- `<skill-2>`: `<path>` — `<when to use>`
+- [`ai-business-consultant`](.agents/skills/ai-business-consultant/SKILL.md) — Business/FR/NFR/FinOps discovery, unbiased stack/provider comparison & TDD authoring (`G-2`–`G-1`).
+- [`ai-project-bootstrap`](.agents/skills/ai-project-bootstrap/SKILL.md) — Repo/context/handover bootstrap orchestration (`G0`–`G6`).
+- [`ai-software-developer`](.agents/skills/ai-software-developer/SKILL.md) — Stack-adaptive implementation & layered synthetic automated testing (`G5` Dev).
+- [`ai-qa-auditor`](.agents/skills/ai-qa-auditor/SKILL.md) — Independent QA, strictly scoped coverage, `AT-01..AT-N` assertion audit & CI verification (`G5` QA).
+- [`ai-release-guard`](.agents/skills/ai-release-guard/SKILL.md) — `DEV`/`QA`/`UAT`/`PROD` isolation, deployment/migration hygiene & FinOps billing guardrails (`G6`).
+- `<optional-domain-specific-skill>`: `<path>` — `<when recurring domain workflow justifies an extra skill>`

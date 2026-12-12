@@ -1,9 +1,11 @@
 # Gate Sign-Off Checklist, Handover Rubric & Defect Register Template
 
-## 1. Seven-Gate Sign-Off Scorecard (`G0` – `G6`)
+## 1. Nine-Gate Sign-Off Scorecard (`G-2` – `G6`)
 
 | Gate | Mandatory Condition | AI Status | Evidence Link / Commit | Project Owner Approval |
 | :---: | :--- | :---: | :--- | :---: |
+| **G-2** | Business goals, MVP vs. Phase-2 scope, FRs, NFRs, and Money/TCO/ROI constraints confirmed *(or `NOT APPLICABLE` if existing TDD supplied)* | `NOT VERIFIED` | | `Pending` |
+| **G-1** | 2–3 competing tech stacks/providers compared on 3-tier TCO & merit; winning stack selected & authoritative `TDD_V1.0.md` signed off *(or `NOT APPLICABLE` if existing TDD supplied)* | `NOT VERIFIED` | | `Pending` |
 | **G0** | Inputs inventoried; requirements, contradictions & gaps documented; no code written | `NOT VERIFIED` | | `Pending` |
 | **G1** | Minimal repo initialized; fail-closed env config; clean-clone setup & baseline test pass | `NOT VERIFIED` | | `Pending` |
 | **G2** | Traceable Knowledge Inventory approved by human before Skill design | `NOT VERIFIED` | | `Pending` |
