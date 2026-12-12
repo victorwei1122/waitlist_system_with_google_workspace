@@ -1,0 +1,139 @@
+
+> mgsa-pickup-soccer@1.6.8 test:unit
+> node --test tests/unit/*.test.js
+
+TAP version 13
+# Subtest: L1 Unit — Normalization & Schema Rules (AT-43)
+    # Subtest: normalizes emails, age groups, and positions across Code.gs and ProfileMaster.gs
+    ok 1 - normalizes emails, age groups, and positions across Code.gs and ProfileMaster.gs
+      ---
+      duration_ms: 0.489625
+      type: 'test'
+      ...
+    # Subtest: AT-43: APP.REG_HEADERS contains no operator or proxy tracking columns
+    ok 2 - AT-43: APP.REG_HEADERS contains no operator or proxy tracking columns
+      ---
+      duration_ms: 0.150417
+      type: 'test'
+      ...
+    1..2
+ok 1 - L1 Unit — Normalization & Schema Rules (AT-43)
+  ---
+  duration_ms: 1.109416
+  type: 'suite'
+  ...
+# Subtest: L1 Unit — Capacity, Fall-Back DST, AutoTeams & ManualTeams (AT-17, AT-22, AT-23, AT-28, AT-29, AT-30, AT-31, AT-40, AT-41)
+    # Subtest: AT-22 / AT-23: calculateCapacity switches strictly between 2 and 4 teams (never 3)
+    ok 1 - AT-22 / AT-23: calculateCapacity switches strictly between 2 and 4 teams (never 3)
+      ---
+      duration_ms: 0.076167
+      type: 'test'
+      ...
+    # Subtest: AT-40: preserves Toronto wall-clock 07:30 across November fall-back DST transition
+    ok 2 - AT-40: preserves Toronto wall-clock 07:30 across November fall-back DST transition
+      ---
+      duration_ms: 8.8265
+      type: 'test'
+      ...
+    # Subtest: AT-17 / AT-41 / AT-28: evaluateAutoTeams & generateSnakeDraftTeams compute exact states and skillTotals
+    ok 3 - AT-17 / AT-41 / AT-28: evaluateAutoTeams & generateSnakeDraftTeams compute exact states and skillTotals
+      ---
+      duration_ms: 0.725291
+      type: 'test'
+      ...
+    # Subtest: AT-29 / AT-30 / AT-31: validateManualTeams handles EMPTY, VALID, and NEEDS_REVIEW
+    ok 4 - AT-29 / AT-30 / AT-31: validateManualTeams handles EMPTY, VALID, and NEEDS_REVIEW
+      ---
+      duration_ms: 0.343125
+      type: 'test'
+      ...
+    1..4
+ok 2 - L1 Unit — Capacity, Fall-Back DST, AutoTeams & ManualTeams (AT-17, AT-22, AT-23, AT-28, AT-29, AT-30, AT-31, AT-40, AT-41)
+  ---
+  duration_ms: 10.12
+  type: 'suite'
+  ...
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Audit_Log] WRITE_FAILED: Simulated Audit_Log disk failure
+# Subtest: L1/L2 Audit_Log, Roster Freeze Rule & Finalized Vacancy Claiming (V1.6.8)
+    # Subtest: classifies OPEN, CLOSED_DRAFTING, VACANCY_OPEN, and FROZEN phases accurately
+    ok 1 - classifies OPEN, CLOSED_DRAFTING, VACANCY_OPEN, and FROZEN phases accurately
+      ---
+      duration_ms: 8.348833
+      type: 'test'
+      ...
+    # Subtest: assignLateReplacements preserves all existing players on 4 teams, restores missing GK, and optimizes skill spread
+    ok 2 - assignLateReplacements preserves all existing players on 4 teams, restores missing GK, and optimizes skill spread
+      ---
+      duration_ms: 0.467125
+      type: 'test'
+      ...
+    # Subtest: end-to-end: Finalize -> Self-Cancel opens [VACANT] -> Waitlist FCFS Claim -> SLOT_ALREADY_TAKEN -> Hard ROSTER_FROZEN & Audit_Log
+    ok 3 - end-to-end: Finalize -> Self-Cancel opens [VACANT] -> Waitlist FCFS Claim -> SLOT_ALREADY_TAKEN -> Hard ROSTER_FROZEN & Audit_Log
+      ---
+      duration_ms: 87.964625
+      type: 'test'
+      ...
+    # Subtest: checkProfile does not carry over a stale CANCELLED status from before the current session Open_Rule
+    ok 4 - checkProfile does not carry over a stale CANCELLED status from before the current session Open_Rule
+      ---
+      duration_ms: 23.574667
+      type: 'test'
+      ...
+    # Subtest: AT-55: assignLateReplacements optimizes 2-team multi-slot fill (GK priority + skill-spread minimization, 0 existing moved)
+    ok 5 - AT-55: assignLateReplacements optimizes 2-team multi-slot fill (GK priority + skill-spread minimization, 0 existing moved)
+      ---
+      duration_ms: 0.348375
+      type: 'test'
+      ...
+    # Subtest: P1: adminRecordNoShow enforces ScriptLock and surfaces Audit_Log write failures without silent loss
+    ok 6 - P1: adminRecordNoShow enforces ScriptLock and surfaces Audit_Log write failures without silent loss
+      ---
+      duration_ms: 1.848875
+      type: 'test'
+      ...
+    1..6
+ok 3 - L1/L2 Audit_Log, Roster Freeze Rule & Finalized Vacancy Claiming (V1.6.8)
+  ---
+  duration_ms: 122.991292
+  type: 'suite'
+  ...
+# Subtest: L1 Unit Smoke — Email & Helper Functions
+    # Subtest: normalizes and validates synthetic email addresses
+    ok 1 - normalizes and validates synthetic email addresses
+      ---
+      duration_ms: 0.275834
+      type: 'test'
+      ...
+    1..1
+ok 4 - L1 Unit Smoke — Email & Helper Functions
+  ---
+  duration_ms: 0.591667
+  type: 'suite'
+  ...
+1..4
+# tests 13
+# suites 4
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 172.051541

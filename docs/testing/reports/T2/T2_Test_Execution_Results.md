@@ -1,5 +1,11 @@
 # T2 Test Execution & Coverage Results
 
+> **V1.6.8 Reconciliation Notice (`2026-12-11`):** The section below preserves the **historical Dec 5 V1.6.7 T2 run (`14` suites, `28` tests, `90.00%` `Code.gs`)**. For the authoritative **V1.6.8 T2 execution results (`18` suites, `47 / 47` unique tests, `86.76%` backend `.gs` line coverage, `55 FULL / 1 PARTIAL`, CI Run `48909860959`)**, see [`T2_Execution_Report.md`](T2_Execution_Report.md), [`T2_Test_Coverage_Report.md`](T2_Test_Coverage_Report.md), and [`T2_Verification_Audit_Report.md`](T2_Verification_Audit_Report.md).
+
+---
+
+## Historical Dec 5 V1.6.7 T2 Run (Preserved)
+
 ## High-Level Summary
 - **Commands Executed:**
   1. `npm test` (`EXIT_CODE=0`) — [`t2_test_output.log`](runs/2026-12-05_2020_81dd3df/t2_test_output.log)

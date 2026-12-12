@@ -15,7 +15,7 @@ Everything runs through **one single mobile Web App** (no Google Site needed) ba
 
 > **Co-Admin Console (`?page=admin` — Passcode Protected, Do Not Share Publicly):**
 > https://script.google.com/macros/s/AKfycbxgZiynpyEY22A-tLphwht3vvy1Bc7qwwNczoSNTFtR6XNK-gJL5wHVr9L_z0oYCmw/exec?page=admin
-> *(Includes Tab 1: Auto Teams + Interactive Manual Team Adjustment + Live Roster, and Tab 2: Match Settings / `Schedule_Rules` editor + Admin Passcode updater. Initial passcode: `mgsa2026` — change anytime in Tab 2.)*
+> *(Includes categorized Admin tabs for Roster/Teams, Manual Team Adjustment, Late Cancel/Vacancy, Match Settings / `Schedule_Rules`, and Audit Log / Passcode rotation. Requires explicit `ADMIN_PIN` initialization in `ScriptProperties` via `configureEnvironment()` or Apps Script Project Settings — no hardcoded default PIN.)*
 
 ---
 

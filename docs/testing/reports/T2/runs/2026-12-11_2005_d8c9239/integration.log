@@ -1,0 +1,181 @@
+
+> mgsa-pickup-soccer@1.6.8 test:integration
+> node --test tests/integration/*.test.js
+
+TAP version 13
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# Subtest: L2/L3 Admin Console — PIN Auth, Manual Teams Editor & Schedule_Rules Management
+    # Subtest: Player Index.html contains no Admin tab or team-split section and doGet() routes Player vs Admin templates (AT-45)
+    ok 1 - Player Index.html contains no Admin tab or team-split section and doGet() routes Player vs Admin templates (AT-45)
+      ---
+      duration_ms: 15.136
+      type: 'test'
+      ...
+    # Subtest: enforces ADMIN_PIN on all 10 admin endpoints, rejects uninitialized PIN (P0), and allows rotation (AT-46)
+    ok 2 - enforces ADMIN_PIN on all 10 admin endpoints, rejects uninitialized PIN (P0), and allows rotation (AT-46)
+      ---
+      duration_ms: 8.783625
+      type: 'test'
+      ...
+    # Subtest: fails closed without PROD fallback when environment is unconfigured (P0)
+    ok 3 - fails closed without PROD fallback when environment is unconfigured (P0)
+      ---
+      duration_ms: 0.5455
+      type: 'test'
+      ...
+    # Subtest: auto-detects dev/qa/uat/prod Profile DB and Form URL from bound MGSA Pickup Master Sheet ID with zero manual ScriptProperties
+    ok 4 - auto-detects dev/qa/uat/prod Profile DB and Form URL from bound MGSA Pickup Master Sheet ID with zero manual ScriptProperties
+      ---
+      duration_ms: 0.389708
+      type: 'test'
+      ...
+    # Subtest: saves and clears Manual_Teams via adminSaveManualTeams while keeping auto-rebuild protection
+    ok 5 - saves and clears Manual_Teams via adminSaveManualTeams while keeping auto-rebuild protection
+      ---
+      duration_ms: 33.416875
+      type: 'test'
+      ...
+    # Subtest: updates existing Schedule_Rules and creates new ad-hoc sessions without opening Google Sheets
+    ok 6 - updates existing Schedule_Rules and creates new ad-hoc sessions without opening Google Sheets
+      ---
+      duration_ms: 7.53825
+      type: 'test'
+      ...
+    # Subtest: adminDropPlayer removes ACTIVE player and auto-promotes W1 FIFO, and adminUpdateSkillAudit updates Profiles
+    ok 7 - adminDropPlayer removes ACTIVE player and auto-promotes W1 FIFO, and adminUpdateSkillAudit updates Profiles
+      ---
+      duration_ms: 34.318083
+      type: 'test'
+      ...
+    # Subtest: generateSnakeDraftTeams distributes Goalkeepers 1-per-team first and balances positions/age groups
+    ok 8 - generateSnakeDraftTeams distributes Goalkeepers 1-per-team first and balances positions/age groups
+      ---
+      duration_ms: 0.128291
+      type: 'test'
+      ...
+    # Subtest: calls SpreadsheetApp.flush() on mutations, preserves 39->40->39 waitlist anchor, and minimizes OAuth scopes
+    ok 9 - calls SpreadsheetApp.flush() on mutations, preserves 39->40->39 waitlist anchor, and minimizes OAuth scopes
+      ---
+      duration_ms: 72.569083
+      type: 'test'
+      ...
+    1..9
+ok 1 - L2/L3 Admin Console — PIN Auth, Manual Teams Editor & Schedule_Rules Management
+  ---
+  duration_ms: 173.39275
+  type: 'suite'
+  ...
+# [Profile_Audit_Log] WRITE_FAILED: Simulated Profile_Audit_Log write failure
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# Subtest: L2 Integration — ProfileMaster.gs Form Sync, UUID Reuse & Child Profiles (AT-08, AT-09)
+    # Subtest: AT-08 / AT-09: generates independent UUIDs for parent & child, reuses Player_ID on form update, and preserves Skill_Level_Audit
+    ok 1 - AT-08 / AT-09: generates independent UUIDs for parent & child, reuses Player_ID on form update, and preserves Skill_Level_Audit
+      ---
+      duration_ms: 2.049459
+      type: 'test'
+      ...
+    1..1
+ok 2 - L2 Integration — ProfileMaster.gs Form Sync, UUID Reuse & Child Profiles (AT-08, AT-09)
+  ---
+  duration_ms: 2.385166
+  type: 'suite'
+  ...
+# Subtest: L2 Integration — Environment Configuration & Lock Timeout Safety (AT-35)
+    # Subtest: configureEnvironment updates PropertiesService and falls back cleanly when unset
+    ok 1 - configureEnvironment updates PropertiesService and falls back cleanly when unset
+      ---
+      duration_ms: 1.289834
+      type: 'test'
+      ...
+    # Subtest: AT-35: cancelRegistration and rebuildTeams return LOCK_TIMEOUT without mutating sheets when lock unavailable
+    ok 2 - AT-35: cancelRegistration and rebuildTeams return LOCK_TIMEOUT without mutating sheets when lock unavailable
+      ---
+      duration_ms: 13.688375
+      type: 'test'
+      ...
+    1..2
+ok 3 - L2 Integration — Environment Configuration & Lock Timeout Safety (AT-35)
+  ---
+  duration_ms: 15.079125
+  type: 'suite'
+  ...
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# Subtest: L2 Integration Smoke — Environment Properties & Profile Lookup
+    # Subtest: reads ENV_NAME and PROFILE_SHEET_ID from mocked PropertiesService
+    ok 1 - reads ENV_NAME and PROFILE_SHEET_ID from mocked PropertiesService
+      ---
+      duration_ms: 15.33425
+      type: 'test'
+      ...
+    1..1
+ok 4 - L2 Integration Smoke — Environment Properties & Profile Lookup
+  ---
+  duration_ms: 15.687458
+  type: 'suite'
+  ...
+1..4
+# tests 13
+# suites 4
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 222.94725

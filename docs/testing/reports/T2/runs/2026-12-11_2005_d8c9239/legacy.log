@@ -1,0 +1,127 @@
+
+> mgsa-pickup-soccer@1.6.8 test:legacy
+> node --test tests/code.test.js
+
+TAP version 13
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# 2026-12-12T01:04:58.786Z | mutateRegistration_ | SAT_AM | 20261128-SAT_AM | TEAM_BOARD_ERROR | Simulated write failure
+# [Setup Complete] Created: Schedule_Rules
+# Created: Registrations
+# Created: Team_Board
+# Created: Audit_Log
+# Protected Manual_Teams (admins only).
+# Ready. Edit Schedule_Rules to adjust times, locations, or add ad-hoc sessions.
+# Subtest: TDD V1.6.7 — Profile Lookup, Audit Skill & Duplicates (AT-05..AT-07)
+    # Subtest: prioritizes Skill_Level_Audit over Skill_Level_Self and returns permanent Player_ID
+    ok 1 - prioritizes Skill_Level_Audit over Skill_Level_Self and returns permanent Player_ID
+      ---
+      duration_ms: 13.230084
+      type: 'test'
+      ...
+    # Subtest: returns PROFILE_NOT_FOUND and PROFILE_DUPLICATE without picking arbitrarily
+    ok 2 - returns PROFILE_NOT_FOUND and PROFILE_DUPLICATE without picking arbitrarily
+      ---
+      duration_ms: 1.261625
+      type: 'test'
+      ...
+    1..2
+ok 1 - TDD V1.6.7 — Profile Lookup, Audit Skill & Duplicates (AT-05..AT-07)
+  ---
+  duration_ms: 14.837542
+  type: 'suite'
+  ...
+# Subtest: TDD V1.6.7 — Schedule, Cycle_Key, DST & Ad-Hoc One-Time Sessions (AT-37..AT-40)
+    # Subtest: handles Toronto DST transition cleanly and enforces CLOSED deadline
+    ok 1 - handles Toronto DST transition cleanly and enforces CLOSED deadline
+      ---
+      duration_ms: 1.399125
+      type: 'test'
+      ...
+    # Subtest: opens only the next upcoming weekly session (on Thu night: SAT_AM is OPEN, SUN_AM & WED_PM are PENDING)
+    ok 2 - opens only the next upcoming weekly session (on Thu night: SAT_AM is OPEN, SUN_AM & WED_PM are PENDING)
+      ---
+      duration_ms: 7.673167
+      type: 'test'
+      ...
+    1..2
+ok 2 - TDD V1.6.7 — Schedule, Cycle_Key, DST & Ad-Hoc One-Time Sessions (AT-37..AT-40)
+  ---
+  duration_ms: 9.124542
+  type: 'suite'
+  ...
+# Subtest: TDD V1.6.7 — Phase A/B, Capacity, FIFO Waitlist, 2 vs 4 Teams & Snake Draft (AT-01..AT-28)
+    # Subtest: keeps all ACTIVE in Phase A, enforces capacity + FIFO promotion in Phase B, and switches 2 <-> 4 teams at threshold
+    ok 1 - keeps all ACTIVE in Phase A, enforces capacity + FIFO promotion in Phase B, and switches 2 <-> 4 teams at threshold
+      ---
+      duration_ms: 36.150333
+      type: 'test'
+      ...
+    # Subtest: produces exact Snake Draft sequences for 2 teams (A,B,B,A) and 4 teams (A,B,C,D,D,C,B,A) (AT-26, AT-27)
+    ok 2 - produces exact Snake Draft sequences for 2 teams (A,B,B,A) and 4 teams (A,B,C,D,D,C,B,A) (AT-26, AT-27)
+      ---
+      duration_ms: 0.393083
+      type: 'test'
+      ...
+    1..2
+ok 3 - TDD V1.6.7 — Phase A/B, Capacity, FIFO Waitlist, 2 vs 4 Teams & Snake Draft (AT-01..AT-28)
+  ---
+  duration_ms: 36.7455
+  type: 'suite'
+  ...
+# Subtest: TDD V1.6.7 — Manual_Teams Protection, Lock Timeout, Write Failure & Closed Deadline (AT-29..AT-38)
+    # Subtest: never overwrites Manual_Teams during automatic rebuilds, preserves registration on Team_Board error, and rejects CLOSED/LOCK_TIMEOUT
+    ok 1 - never overwrites Manual_Teams during automatic rebuilds, preserves registration on Team_Board error, and rejects CLOSED/LOCK_TIMEOUT
+      ---
+      duration_ms: 29.550667
+      type: 'test'
+      ...
+    # Subtest: preserves strict FIFO priority for Phase-A excess registrants over new Phase-B arrivals and bypasses CacheService on profile miss
+    ok 2 - preserves strict FIFO priority for Phase-A excess registrants over new Phase-B arrivals and bypasses CacheService on profile miss
+      ---
+      duration_ms: 63.94375
+      type: 'test'
+      ...
+    1..2
+ok 4 - TDD V1.6.7 — Manual_Teams Protection, Lock Timeout, Write Failure & Closed Deadline (AT-29..AT-38)
+  ---
+  duration_ms: 93.647708
+  type: 'suite'
+  ...
+1..4
+# tests 8
+# suites 4
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 208.283458

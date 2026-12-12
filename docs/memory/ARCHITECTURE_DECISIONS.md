@@ -8,7 +8,7 @@ Concise record of key V1.6.8 architecture decisions so any agent understands *wh
    - Prevents players from seeing or interacting with organizer controls (`AT-45`).
 
 2. **ADR-02: PIN-Gated Admin Endpoints (`ADMIN_PIN`)**
-   - All `10` server-side admin endpoints (`getAdminData` + `9` `admin*` functions) validate `ADMIN_PIN` from `ScriptProperties` (default `mgsa2026`, rotatable via `adminChangePin`) and reject invalid PINs with `UNAUTHORIZED` (`AT-46`).
+   - All `10` server-side admin endpoints (`getAdminData` + `9` `admin*` functions) validate `ADMIN_PIN` from `ScriptProperties` (explicitly initialized — no hardcoded default PIN; returns `ADMIN_PIN_NOT_INITIALIZED` if unset and `UNAUTHORIZED` on invalid PIN; rotatable via `adminChangePin`, `AT-46`).
 
 3. **ADR-03: Automatic Environment Detection via Bound Sheet ID**
    - `Code.gs` auto-detects `DEV` / `QA` / `UAT` / `PROD` Profile DB and Google Form URL from the bound `MGSA Pickup Master` Spreadsheet ID, eliminating manual `ScriptProperties` wiring errors.
