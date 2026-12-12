@@ -5,17 +5,17 @@
 
 ---
 
-## 1. Seven Partial V1.6.8 Acceptance Criteria (Carry-Forward from T1)
+## 1. Seven Partial V1.6.8 Acceptance Criteria (T2 Closure Status)
 
-| AT ID | Target Stage | Current Local Status | Specific Gap to Close |
+| AT ID | Target Stage | Status | Details / Remaining Gap |
 | :---: | :---: | :---: | :--- |
-| **AT-45** | **T2** | `PARTIAL` *(Live QA `FULL` via `J1`/`J3`)* | Add direct local tests invoking `doGet()` (expects `Index.html` without Admin controls) and `doGet({ parameter: { page: 'admin' } })` (expects `Admin.html`). |
-| **AT-46** | **T2** | `PARTIAL` | `src/app/Code.gs` exposes `10` PIN-gated admin endpoints; currently `4 / 10` have invalid-PIN `UNAUTHORIZED` assertions. Add invalid-PIN `UNAUTHORIZED` assertions for the remaining `6 / 10`: `adminChangePin`, `adminFinalizeTeams`, `adminDropPlayer`, `adminLateCancelReplace`, `adminUpdateSkillAudit`, `adminRecordNoShow`. |
-| **AT-52** | **T2** | `PARTIAL` | Add an explicit call-order assertion verifying `SpreadsheetApp.flush()` executes **before** `ScriptLock.releaseLock()` (not merely that `flush()` count increased). |
-| **AT-53** | **T2** | `PARTIAL` | Add explicit `ROSTER_FROZEN` rejection + `ROSTER_FROZEN_REJECTED` audit-log assertion for `adminLateCancelReplace` (currently `7 / 8` mutating endpoints checked). |
-| **AT-54** | **T3 / T4 (Live E2E)** | `PARTIAL` | Local single-threaded `LockService` mock only verifies sequential FCFS + `SLOT_ALREADY_TAKEN`. Real simultaneous concurrent `claimVacancy` race verification belongs in live QA integration/E2E (not T4 `J4`, which tested Submit/Cancel race). |
-| **AT-55** | **T2** | `PARTIAL` | Add a dedicated 2-team multi-slot `assignLateReplacements` unit test with explicit skill-spread minimization and zero-existing-player-movement assertions (4-team case is already verified). |
-| **AT-56** | **T2** | `PARTIAL` | Add `Profile_Audit_Log` assertions verifying `PROFILE_CREATED` and `PROFILE_UPDATED` entries in `tests/integration/profile_master_and_backend.test.js`. |
+| **AT-45** | **T2** | **`CLOSED (LOCAL FULL)`** *(Live QA `FULL` via `J1`/`J3`)* | Closed in `tests/integration/admin_console.test.js`: direct local `app.doGet()` (`Index`) and `app.doGet({ parameter: { page: 'admin' } })` (`Admin`) routing verified. |
+| **AT-46** | **T2** | **`CLOSED (LOCAL FULL)`** | Closed in `tests/integration/admin_console.test.js`: all `10 / 10` PIN-gated admin endpoints verified for invalid-PIN `UNAUTHORIZED`, plus P0 fail-closed `ADMIN_PIN_NOT_INITIALIZED` check when `ADMIN_PIN` is unset. |
+| **AT-52** | **T2** | **`CLOSED (LOCAL FULL)`** | Closed in `tests/integration/admin_console.test.js`: explicit `callEvents` ordering assertion verifies `tryLock:ok < flush < releaseLock`. |
+| **AT-53** | **T2** | **`CLOSED (LOCAL FULL)`** | Closed in `tests/unit/late_cancellation.test.js` & `src/app/Code.gs`: `ROSTER_FROZEN` + `ROSTER_FROZEN_REJECTED` audit log verified on `adminLateCancelReplace` and `adminUpdateSkillAudit` (while `adminRecordNoShow` remains allowed after freeze). |
+| **AT-54** | **T3 / T4 (Live E2E)** | **`OPEN (PARTIAL)`** | Local single-threaded `LockService` mock verifies sequential FCFS + `SLOT_ALREADY_TAKEN`. Real simultaneous concurrent `claimVacancy` race verification remains open for live QA E2E. |
+| **AT-55** | **T2** | **`CLOSED (LOCAL FULL)`** | Closed in `tests/unit/late_cancellation.test.js`: dedicated 2-team multi-slot `assignLateReplacements` unit test verifies 0 existing players moved, missing GK restored, and skill spread minimized (`16` vs `13`). |
+| **AT-56** | **T2** | **`CLOSED (LOCAL FULL)`** | Closed in `tests/integration/profile_master_and_backend.test.js` & `tests/unit/late_cancellation.test.js`: `Profile_Audit_Log` `PROFILE_CREATED` / `PROFILE_UPDATED` verified + P1 non-silent audit-write failure surfacing verified on both `Audit_Log` and `Profile_Audit_Log`. |
 
 ---
 
