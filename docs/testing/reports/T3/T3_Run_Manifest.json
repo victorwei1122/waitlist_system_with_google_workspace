@@ -1,76 +1,136 @@
 {
   "project": "MGSA Pickup Soccer (waitlist_system_with_google_workspace)",
+  "version": "1.6.8",
   "stage": "T3",
-  "run_id": "2026-12-05_2045_81dd3df",
-  "previous_run_id": "2026-12-05_2012_81dd3df",
-  "authorization": "User request 2026-12-05T20:44:08-05:00 (Verify and format T3 like T0, T1, T2)",
-  "started_at": "2026-12-05T20:44:10-05:00",
-  "completed_at": "2026-12-05T20:46:00-05:00",
-  "repository": "waitlist_system_with_google_workspace",
+  "run_id": "2026-12-12_2235_18967d8",
+  "previous_run_ids": [
+    "2026-12-05_2045_81dd3df",
+    "2026-12-05_2012_81dd3df"
+  ],
+  "authorization": "User request 2026-12-12T22:32:44-05:00 (Execute Stage T3 V1.6.8 Full Acceptance Verification after T2 sign-off and AT-54 closure)",
   "branch": "main",
-  "commit_sha": "81dd3dfe5b9f75cf2f7e7e495f7c09ecd4a0376f",
-  "readiness_status": "SUFFICIENT",
-  "readiness_decision": "PROCEED",
-  "stage_status": "SUCCESS",
+  "commit_sha": "18967d8cacb2687c04f99e46000391ec9c067fe7",
+  "t2_signoff_commit_sha": "fbd83cac15f72126e444fda8a48369ce7f9dc8be",
+  "t4_at54_closure_commit_sha": "3bbaf8b6b5881a4fc4e14e560e9e5f721659ee4a",
+  "runtime": {
+    "node": "v22.17.0",
+    "npm": "10.9.2"
+  },
+  "stage_status": "FULL_PASS",
+  "stage_status_rationale": "AI QA Gate: FULL PASS. All 56/56 TDD V1.6.8 acceptance criteria (AT-01..AT-56) are verified FULL across combined local L1-L3 (55 FULL / 1 PARTIAL, 47/47 unique tests, reverse-order PASS, CI Run 48916424251 success) and live Google QA T4 J1-J8 (closing AT-54 simultaneous claimVacancy at 3bbaf8b). Human Project Owner acceptance and commit/push authorization remain pending.",
+  "ai_qa_gate_status": "FULL_PASS",
+  "human_project_owner_acceptance": "PENDING",
+  "commit_push_authorization": "PENDING",
   "test_outcome_summary": {
     "status": "PASS",
-    "legacy_tests_passed": 8,
-    "acceptance_tests_passed": 12,
-    "suites": 15,
-    "total": 31,
-    "passed": 31,
+    "scripts_verified": 5,
+    "reverse_order_verified": true,
+    "files": 10,
+    "suites": 18,
+    "unique_tests": 47,
+    "passed": 47,
     "failed": 0,
     "skipped": 0,
-    "blocked": 0,
-    "not_run": 0
+    "duration_ms": 566.74
   },
-  "coverage_summary": {
-    "code_gs_line_pct": 90.0,
-    "profile_master_gs_line_pct": 89.25,
-    "all_files_line_pct": 93.47
+  "acceptance_criteria_summary": {
+    "tdd_version": "V1.6.8",
+    "total_acceptance_criteria": 56,
+    "automated_local_unique_tests": 47,
+    "live_qa_e2e_journeys": 8,
+    "local_full": 55,
+    "local_partial": 1,
+    "local_partial_ids": [
+      "AT-54"
+    ],
+    "combined_full": 56,
+    "combined_partial": 0,
+    "combined_uncovered": 0,
+    "combined_blocked": 0
   },
-  "at_coverage_summary": {
-    "total": 44,
-    "covered": 44,
-    "partially_covered": 0,
-    "not_covered": 0,
-    "blocked_by_environment": 0,
-    "not_applicable": 0
-  },
-  "commands": [
-    {
-      "command": "npm run test:legacy && npm run test:acceptance && npm test",
-      "cwd": "/Users/zihanwei/Desktop/projects/waitlist_system_with_google_workspace",
-      "exit_code": 0,
-      "runtime": "node v22.17.0 / npm 10.9.2",
-      "log_path": "docs/testing/reports/T3/runs/2026-12-05_2045_81dd3df/t3_verified_test_output.log"
-    },
-    {
-      "command": "node --test --experimental-test-coverage tests/code.test.js tests/unit/*.test.js tests/integration/*.test.js tests/acceptance/*.test.js",
-      "cwd": "/Users/zihanwei/Desktop/projects/waitlist_system_with_google_workspace",
-      "exit_code": 0,
-      "runtime": "node v22.17.0",
-      "log_path": "docs/testing/reports/T3/runs/2026-12-05_2045_81dd3df/t3_verified_coverage.log"
+  "backend_gs_coverage": {
+    "scope": "src/**/*.gs only (Index.html & Admin.html excluded; mocks & fixtures reported separately)",
+    "all_files_lines_hit": 3590,
+    "all_files_lines_total": 4138,
+    "all_files_line_pct": 86.76,
+    "all_files_branches_hit": 869,
+    "all_files_branches_total": 1295,
+    "all_files_branch_pct_lcov": 67.1,
+    "all_files_branch_pct_src_only_log": 67.42,
+    "branch_variance_note": "6-branch (0.32pp) variance between coverage_all.lcov (67.10%, 869/1295) and coverage_src_only.log (67.42%, Code.gs 68.46%) across separate Node 22 V8 runs due to lazy-JIT compilation tiering; line (86.76%) and function (88.18%) counts match identically.",
+    "all_files_funcs_hit": 261,
+    "all_files_funcs_total": 296,
+    "all_files_func_pct": 88.18,
+    "code_gs_lines": "3377/3899 (86.61%)",
+    "profile_master_gs_lines": "213/239 (89.12%)",
+    "non_production_separate": {
+      "tests/mocks/gasMocks.js": "304/319 lines (95.30%), 101/107 branches (94.39%), 72/80 funcs (90.00%)",
+      "tests/fixtures/syntheticFixtures.js": "79/79 lines (100.00%), 8/8 branches (100.00%), 3/3 funcs (100.00%)"
     }
-  ],
-  "inputs": [
-    { "name": "docs/TDD_V1.6.7.md", "version": "V1.6.7", "readiness": "SUFFICIENT" },
-    { "name": "T2 Verified Suite", "version": "T2", "readiness": "SUFFICIENT" }
-  ],
+  },
+  "coverage_reproducibility": {
+    "tool": "Node.js built-in V8 test coverage",
+    "tool_version": "node v22.17.0 / npm 10.9.2",
+    "artifacts": {
+      "coverage_src_only.log": {
+        "path": "docs/testing/reports/T3/runs/2026-12-12_2235_18967d8/coverage_src_only.log",
+        "command": "node --test --experimental-test-coverage --test-coverage-exclude=\"tests/**\" tests/code.test.js tests/unit/*.test.js tests/integration/*.test.js tests/acceptance/*.test.js"
+      },
+      "coverage_all.lcov": {
+        "path": "docs/testing/reports/T3/runs/2026-12-12_2235_18967d8/coverage_all.lcov",
+        "command": "node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=docs/testing/reports/T3/runs/2026-12-12_2235_18967d8/coverage_all.lcov tests/code.test.js tests/unit/*.test.js tests/integration/*.test.js tests/acceptance/*.test.js"
+      }
+    }
+  },
+  "github_actions": {
+    "workflow": ".github/workflows/test.yml",
+    "status": "VERIFIED_PASS",
+    "run_id": 48916424251,
+    "url": "https://github.com/victorwei1122/waitlist_system_with_google_workspace/actions/runs/48916424251",
+    "branch": "main",
+    "commit_sha": "18967d8cacb2687c04f99e46000391ec9c067fe7",
+    "conclusion": "success"
+  },
+  "working_tree_state": {
+    "source_test_workflow_changes": [
+      "tests/e2e/qa_e2e.spec.js",
+      "tests/fixtures/syntheticFixtures.js",
+      "tests/integration/admin_console.test.js",
+      "tests/unit/late_cancellation.test.js"
+    ],
+    "t3_report_and_evidence_changes": [
+      "docs/memory/PROJECT_STATE.md",
+      "docs/testing/reports/T3/T3_AT_Traceability_Matrix.csv",
+      "docs/testing/reports/T3/T3_Acceptance_Test_Report.md",
+      "docs/testing/reports/T3/T3_Acceptance_Test_Results.md",
+      "docs/testing/reports/T3/T3_Execution_Report.md",
+      "docs/testing/reports/T3/T3_Handoff_and_Decisions.md",
+      "docs/testing/reports/T3/T3_Run_Manifest.json",
+      "docs/testing/reports/T3/T3_Test_Coverage_Report.md",
+      "docs/testing/reports/T3/T3_Uncovered_and_Blocked_ATs.md",
+      "docs/testing/reports/T3/T3_Verification_Audit_Report.md",
+      "docs/testing/reports/T3/runs/2026-12-12_2235_18967d8/"
+    ],
+    "is_clean": false
+  },
   "outputs": [
+    "docs/memory/PROJECT_STATE.md",
+    "docs/testing/reports/T3/T3_Verification_Audit_Report.md",
+    "docs/testing/reports/T3/T3_Execution_Report.md",
     "docs/testing/reports/T3/T3_Test_Coverage_Report.md",
     "docs/testing/reports/T3/T3_AT_Traceability_Matrix.csv",
+    "docs/testing/reports/T3/T3_Acceptance_Test_Report.md",
+    "docs/testing/reports/T3/T3_Acceptance_Test_Results.md",
     "docs/testing/reports/T3/T3_Uncovered_and_Blocked_ATs.md",
-    "docs/testing/reports/T3/T3_Execution_Report.md",
+    "docs/testing/reports/T3/T3_Handoff_and_Decisions.md",
     "docs/testing/reports/T3/T3_Run_Manifest.json",
-    "docs/testing/reports/T3/runs/2026-12-05_2045_81dd3df/t3_verified_test_output.log",
-    "docs/testing/reports/T3/runs/2026-12-05_2045_81dd3df/t3_verified_coverage.log"
-  ],
-  "blockers": [],
-  "deviations": [],
-  "owner_decisions": [
-    "Review T3_Test_Coverage_Report.md",
-    "Authorize T4 when ready for live Google QA E2E verification"
-  ],
-  "next_stage_recommendation": "T4 — Live Google QA End-to-End Verification"
+    "docs/testing/reports/T3/runs/2026-12-12_2235_18967d8/legacy.log",
+    "docs/testing/reports/T3/runs/2026-12-12_2235_18967d8/unit.log",
+    "docs/testing/reports/T3/runs/2026-12-12_2235_18967d8/integration.log",
+    "docs/testing/reports/T3/runs/2026-12-12_2235_18967d8/acceptance.log",
+    "docs/testing/reports/T3/runs/2026-12-12_2235_18967d8/all.log",
+    "docs/testing/reports/T3/runs/2026-12-12_2235_18967d8/reverse_order.log",
+    "docs/testing/reports/T3/runs/2026-12-12_2235_18967d8/coverage_src_only.log",
+    "docs/testing/reports/T3/runs/2026-12-12_2235_18967d8/coverage_all.lcov"
+  ]
 }

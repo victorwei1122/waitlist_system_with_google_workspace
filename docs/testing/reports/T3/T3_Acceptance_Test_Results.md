@@ -1,5 +1,11 @@
 # T3 Acceptance Test Results
 
+> **V1.6.8 Reconciliation Notice (`2026-12-12`):** The table below preserves the **historical Dec 5 V1.6.7 T3 run (`AT-01`–`AT-44`, `31` tests)**. For the authoritative **V1.6.8 T3 acceptance results (`AT-01`–`AT-56`, `18` suites, `47 / 47` unique local tests + live QA `T4` `J1`–`J8` -> `56 / 56` `FULL`, `86.76%` backend `.gs` line coverage, CI Run `48916424251`)**, see [`T3_AT_Traceability_Matrix.csv`](T3_AT_Traceability_Matrix.csv), [`T3_Verification_Audit_Report.md`](T3_Verification_Audit_Report.md), [`T3_Test_Coverage_Report.md`](T3_Test_Coverage_Report.md), and [`T3_Execution_Report.md`](T3_Execution_Report.md).
+
+---
+
+## Historical Dec 5 V1.6.7 T3 Run (Preserved)
+
 ## High-Level Summary
 - **Command Executed:** `npm test` (`EXIT_CODE=0`)
 - **Runtime:** Node.js `v22.17.0`, npm `10.9.2`
