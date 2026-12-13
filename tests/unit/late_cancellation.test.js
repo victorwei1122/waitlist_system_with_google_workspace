@@ -101,7 +101,7 @@ describe('L1/L2 Audit_Log, Roster Freeze Rule & Finalized Vacancy Claiming (V1.6
 
     // 2. Fri 21:00 -> Admin finalizes teams (FINALIZED -> VACANCY_OPEN)
     const tFinalize = new Date(app.zonedWallClockToEpochMs(2026, 12, 4, 21, 0, 'America/Toronto'));
-    const fin = app.adminFinalizeTeams('mgsa2026', 'SAT_AM', tFinalize);
+    const fin = app.adminFinalizeTeams('synth-test-pin-0000', 'SAT_AM', tFinalize);
     assert.equal(fin.ok, true);
     assert.equal(fin.finalStatus, 'FINALIZED');
     assert.equal(fin.rosterPhase, 'VACANCY_OPEN');
@@ -152,12 +152,12 @@ describe('L1/L2 Audit_Log, Roster Freeze Rule & Finalized Vacancy Claiming (V1.6
     assert.equal(app.submitRegistration('SAT_AM', 'synth.player27@example.test', tFrozen).code, 'ROSTER_FROZEN');
     assert.equal(app.cancelRegistration('SAT_AM', w1Email, tFrozen).code, 'ROSTER_FROZEN');
     assert.equal(app.claimVacancy('SAT_AM', w2Email, tFrozen).code, 'ROSTER_FROZEN');
-    assert.equal(app.adminDropPlayer('mgsa2026', 'SAT_AM', w1Email, tFrozen).code, 'ROSTER_FROZEN');
-    assert.equal(app.adminSaveManualTeams('mgsa2026', 'SAT_AM', '', tFrozen).code, 'ROSTER_FROZEN');
-    assert.equal(app.adminFinalizeTeams('mgsa2026', 'SAT_AM', tFrozen).code, 'ROSTER_FROZEN');
-    assert.equal(app.adminRebuildTeams('mgsa2026', 'SAT_AM', tFrozen).code, 'ROSTER_FROZEN');
-    assert.equal(app.adminLateCancelReplace('mgsa2026', 'SAT_AM', [w1Email], [w2Email], tFrozen).code, 'ROSTER_FROZEN');
-    assert.equal(app.adminUpdateSkillAudit('mgsa2026', w1Email, 4, tFrozen).code, 'ROSTER_FROZEN');
+    assert.equal(app.adminDropPlayer('synth-test-pin-0000', 'SAT_AM', w1Email, tFrozen).code, 'ROSTER_FROZEN');
+    assert.equal(app.adminSaveManualTeams('synth-test-pin-0000', 'SAT_AM', '', tFrozen).code, 'ROSTER_FROZEN');
+    assert.equal(app.adminFinalizeTeams('synth-test-pin-0000', 'SAT_AM', tFrozen).code, 'ROSTER_FROZEN');
+    assert.equal(app.adminRebuildTeams('synth-test-pin-0000', 'SAT_AM', tFrozen).code, 'ROSTER_FROZEN');
+    assert.equal(app.adminLateCancelReplace('synth-test-pin-0000', 'SAT_AM', [w1Email], [w2Email], tFrozen).code, 'ROSTER_FROZEN');
+    assert.equal(app.adminUpdateSkillAudit('synth-test-pin-0000', w1Email, 4, tFrozen).code, 'ROSTER_FROZEN');
 
     // Read-only views still succeed when FROZEN
     const readPage = app.getPageData('SAT_AM', tFrozen);
@@ -211,15 +211,15 @@ describe('L1/L2 Audit_Log, Roster Freeze Rule & Finalized Vacancy Claiming (V1.6
     sched.getRange(3, 9).setValue(2); // Min_Team_Players = 2 so 2 players form teams
     app.submitRegistration('SAT_AM', 'synth.player1@example.test', tOpenSat);
     app.submitRegistration('SAT_AM', 'synth.player2@example.test', new Date(tOpenSat.getTime() + 1000));
-    const fin = app.adminFinalizeTeams('mgsa2026', 'SAT_AM', new Date(tOpenSat.getTime() + 180 * 60000));
+    const fin = app.adminFinalizeTeams('synth-test-pin-0000', 'SAT_AM', new Date(tOpenSat.getTime() + 180 * 60000));
     assert.equal(fin.finalStatus, 'FINALIZED');
-    const cleared = app.adminSaveManualTeams('mgsa2026', 'SAT_AM', '', new Date(tOpenSat.getTime() + 181 * 60000));
+    const cleared = app.adminSaveManualTeams('synth-test-pin-0000', 'SAT_AM', '', new Date(tOpenSat.getTime() + 181 * 60000));
     assert.equal(cleared.ok, true);
     assert.equal(cleared.finalStatus, '');
 
     // Admin can record No-Show even after kickoff/freeze, and it appears in getAdminData().auditLog & noShowEmails
     const tKickoff = new Date(app.zonedWallClockToEpochMs(2026, 12, 5, 7, 45, 'America/Toronto'));
-    const nsRes = app.adminRecordNoShow('mgsa2026', 'SAT_AM', 'synth.player1@example.test', 'Did not show up', tKickoff);
+    const nsRes = app.adminRecordNoShow('synth-test-pin-0000', 'SAT_AM', 'synth.player1@example.test', 'Did not show up', tKickoff);
     assert.equal(nsRes.ok, true);
     assert.equal(nsRes.noShowEmails.includes('synth.player1@example.test'), true);
     assert.equal(nsRes.auditLog.some((ev) => ev.eventType === 'NO_SHOW_RECORDED' && ev.email === 'synth.player1@example.test'), true);
@@ -264,7 +264,7 @@ describe('L1/L2 Audit_Log, Roster Freeze Rule & Finalized Vacancy Claiming (V1.6
     const tKickoff = new Date(app.zonedWallClockToEpochMs(2026, 12, 5, 7, 35, 'America/Toronto'));
 
     env.setLockAvailable(false);
-    const busy = app.adminRecordNoShow('mgsa2026', 'SAT_AM', 'synth.player1@example.test', 'Late', tKickoff);
+    const busy = app.adminRecordNoShow('synth-test-pin-0000', 'SAT_AM', 'synth.player1@example.test', 'Late', tKickoff);
     assert.equal(busy.ok, false);
     assert.equal(busy.code, 'LOCK_TIMEOUT');
 
@@ -278,7 +278,7 @@ describe('L1/L2 Audit_Log, Roster Freeze Rule & Finalized Vacancy Claiming (V1.6
       return r;
     };
 
-    const failRes = app.adminRecordNoShow('mgsa2026', 'SAT_AM', 'synth.player1@example.test', 'No show', tKickoff);
+    const failRes = app.adminRecordNoShow('synth-test-pin-0000', 'SAT_AM', 'synth.player1@example.test', 'No show', tKickoff);
     assert.equal(failRes.ok, false);
     assert.equal(failRes.code, 'AUDIT_LOG_WRITE_FAILED');
     assert.ok(app.getLastAuditError_().error.includes('Simulated Audit_Log disk failure'));

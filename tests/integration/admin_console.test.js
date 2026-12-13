@@ -35,16 +35,16 @@ describe('L2/L3 Admin Console — PIN Auth, Manual Teams Editor & Schedule_Rules
   });
 
   it('enforces ADMIN_PIN on all 10 admin endpoints, rejects uninitialized PIN (P0), and allows rotation (AT-46)', () => {
-    // P0: Uninitialized ADMIN_PIN must fail closed with ADMIN_PIN_NOT_INITIALIZED (no default 'mgsa2026')
+    // P0: Uninitialized ADMIN_PIN must fail closed with ADMIN_PIN_NOT_INITIALIZED (no hardcoded default PIN)
     env = createTestEnv(app, { profileCount: 5, envName: 'qa', adminPin: '' });
     const tOpen = new Date(app.zonedWallClockToEpochMs(2026, 12, 3, 20, 0, 'America/Toronto'));
-    assert.equal(app.getAdminData('mgsa2026', 'SAT_AM', tOpen).code, 'ADMIN_PIN_NOT_INITIALIZED');
-    assert.equal(app.adminSaveManualTeams('mgsa2026', 'SAT_AM', '', tOpen).code, 'ADMIN_PIN_NOT_INITIALIZED');
-    assert.equal(app.adminChangePin('mgsa2026', 'newpin99').code, 'ADMIN_PIN_NOT_INITIALIZED');
+    assert.equal(app.getAdminData('any-uninitialized-pin', 'SAT_AM', tOpen).code, 'ADMIN_PIN_NOT_INITIALIZED');
+    assert.equal(app.adminSaveManualTeams('any-uninitialized-pin', 'SAT_AM', '', tOpen).code, 'ADMIN_PIN_NOT_INITIALIZED');
+    assert.equal(app.adminChangePin('any-uninitialized-pin', 'newpin99').code, 'ADMIN_PIN_NOT_INITIALIZED');
     env.teardown();
 
     // Initialized ADMIN_PIN: all 10/10 PIN-gated endpoints must reject wrong PIN with UNAUTHORIZED
-    env = createTestEnv(app, { profileCount: 5, envName: 'qa', adminPin: 'mgsa2026' });
+    env = createTestEnv(app, { profileCount: 5, envName: 'qa', adminPin: 'synth-test-pin-0000' });
     assert.equal(app.getAdminData('wrong', 'SAT_AM', tOpen).code, 'UNAUTHORIZED');
     assert.equal(app.adminSaveManualTeams('wrong', 'SAT_AM', '', tOpen).code, 'UNAUTHORIZED');
     assert.equal(app.adminFinalizeTeams('wrong', 'SAT_AM', tOpen).code, 'UNAUTHORIZED');
@@ -57,9 +57,9 @@ describe('L2/L3 Admin Console — PIN Auth, Manual Teams Editor & Schedule_Rules
     assert.equal(app.adminRecordNoShow('wrong', 'SAT_AM', 'synth.player1@example.test', 'note', tOpen).code, 'UNAUTHORIZED');
 
     // Valid passcode works, then rotate to custom PIN
-    assert.equal(app.getAdminData('mgsa2026', 'SAT_AM', tOpen).ok, true);
-    assert.equal(app.adminChangePin('mgsa2026', 'soccer99').ok, true);
-    assert.equal(app.getAdminData('mgsa2026', 'SAT_AM', tOpen).code, 'UNAUTHORIZED');
+    assert.equal(app.getAdminData('synth-test-pin-0000', 'SAT_AM', tOpen).ok, true);
+    assert.equal(app.adminChangePin('synth-test-pin-0000', 'soccer99').ok, true);
+    assert.equal(app.getAdminData('synth-test-pin-0000', 'SAT_AM', tOpen).code, 'UNAUTHORIZED');
     assert.equal(app.getAdminData('soccer99', 'SAT_AM', tOpen).ok, true);
   });
 
@@ -119,19 +119,19 @@ describe('L2/L3 Admin Console — PIN Auth, Manual Teams Editor & Schedule_Rules
       'SynthPlayer10 | synth.player10@example.test',
     ].join('\n');
 
-    const saved = app.adminSaveManualTeams('mgsa2026', 'SAT_AM', manualText, tPhaseB);
+    const saved = app.adminSaveManualTeams('synth-test-pin-0000', 'SAT_AM', manualText, tPhaseB);
     assert.equal(saved.ok, true);
     assert.equal(saved.pageData.manualTeams.status, 'VALID');
     assert.equal(saved.rawManualTeams, manualText);
 
     // Subsequent player sign-up never overwrites saved Manual_Teams
     app.submitRegistration('SAT_AM', 'synth.player11@example.test', new Date(tPhaseB.getTime() + 5000));
-    const afterSub = app.getAdminData('mgsa2026', 'SAT_AM', tPhaseB);
+    const afterSub = app.getAdminData('synth-test-pin-0000', 'SAT_AM', tPhaseB);
     assert.equal(afterSub.rawManualTeams, manualText);
     assert.equal(afterSub.pageData.manualTeams.status, 'NEEDS_REVIEW');
 
     // Admin clears Manual_Teams override
-    const cleared = app.adminSaveManualTeams('mgsa2026', 'SAT_AM', '', tPhaseB);
+    const cleared = app.adminSaveManualTeams('synth-test-pin-0000', 'SAT_AM', '', tPhaseB);
     assert.equal(cleared.ok, true);
     assert.equal(cleared.pageData.manualTeams.status, 'EMPTY');
   });
@@ -141,7 +141,7 @@ describe('L2/L3 Admin Console — PIN Auth, Manual Teams Editor & Schedule_Rules
     const now = new Date(app.zonedWallClockToEpochMs(2026, 12, 3, 20, 0, 'America/Toronto'));
 
     // Reject invalid rule syntax before touching sheet
-    const bad = app.adminSaveScheduleRule('mgsa2026', {
+    const bad = app.adminSaveScheduleRule('synth-test-pin-0000', {
       sessionCode: 'SAT_AM',
       sessionTitle: 'Saturday Pickup',
       enabled: true,
@@ -160,7 +160,7 @@ describe('L2/L3 Admin Console — PIN Auth, Manual Teams Editor & Schedule_Rules
     assert.equal(bad.code, 'SCHEDULE_CONFIG_ERROR');
 
     // Update SAT_AM location & Players_Per_Team
-    const updated = app.adminSaveScheduleRule('mgsa2026', {
+    const updated = app.adminSaveScheduleRule('synth-test-pin-0000', {
       sessionCode: 'SAT_AM',
       sessionTitle: 'Saturday Morning Pickup',
       enabled: true,
@@ -180,7 +180,7 @@ describe('L2/L3 Admin Console — PIN Auth, Manual Teams Editor & Schedule_Rules
     assert.equal(updated.pageData.rosterStats.playersPerTeam, 11);
 
     // Create brand-new one-time Friday ad-hoc session
-    const created = app.adminSaveScheduleRule('mgsa2026', {
+    const created = app.adminSaveScheduleRule('synth-test-pin-0000', {
       sessionCode: 'FRI_SPECIAL',
       sessionTitle: 'Friday Night Lights',
       enabled: true,
@@ -212,13 +212,13 @@ describe('L2/L3 Admin Console — PIN Auth, Manual Teams Editor & Schedule_Rules
     assert.equal(app.checkProfile('synth.player11@example.test', 'SAT_AM', tPhaseB).regStatus, 'WAITLIST');
 
     // Drop player 1 -> W1 (player 11) auto-promoted to ACTIVE
-    const dropped = app.adminDropPlayer('mgsa2026', 'SAT_AM', 'synth.player1@example.test', new Date(tPhaseB.getTime() + 5000));
+    const dropped = app.adminDropPlayer('synth-test-pin-0000', 'SAT_AM', 'synth.player1@example.test', new Date(tPhaseB.getTime() + 5000));
     assert.equal(dropped.ok, true);
     assert.equal(app.checkProfile('synth.player1@example.test', 'SAT_AM', tPhaseB).regStatus, 'CANCELLED');
     assert.equal(app.checkProfile('synth.player11@example.test', 'SAT_AM', tPhaseB).regStatus, 'ACTIVE');
 
     // Inline Skill_Level_Audit update on player 2 -> reflects in Profiles and adminData
-    const audited = app.adminUpdateSkillAudit('mgsa2026', 'synth.player2@example.test', 5, new Date(tPhaseB.getTime() + 6000));
+    const audited = app.adminUpdateSkillAudit('synth-test-pin-0000', 'synth.player2@example.test', 5, new Date(tPhaseB.getTime() + 6000));
     assert.equal(audited.ok, true);
     const p2 = audited.activePlayers.find((p) => p.email === 'synth.player2@example.test');
     assert.equal(p2.skill, 5);

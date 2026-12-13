@@ -38,7 +38,9 @@ function buildSyntheticProfiles(count = 15) {
   return rows;
 }
 
-function createTestEnv(app, { profileCount = 15, envName = 'qa', adminPin = 'mgsa2026' } = {}) {
+const SYNTH_ADMIN_PIN = 'synth-test-pin-0000';
+
+function createTestEnv(app, { profileCount = 15, envName = 'qa', adminPin = SYNTH_ADMIN_PIN } = {}) {
   app.resetProfileCacheForTests_();
   const mainSs = new MockSpreadsheet('SYNTH-MAIN');
   const profileSs = new MockSpreadsheet('SYNTH-PROFILES');
@@ -74,6 +76,7 @@ function createTestEnv(app, { profileCount = 15, envName = 'qa', adminPin = 'mgs
 
 module.exports = {
   PROFILE_HEADERS,
+  SYNTH_ADMIN_PIN,
   buildSyntheticProfiles,
   createTestEnv,
 };

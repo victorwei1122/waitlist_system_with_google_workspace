@@ -7,7 +7,7 @@ const qaCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../config/env/
 const prodCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../config/env/prod.json'), 'utf8'));
 
 const TARGET_URL = process.env.E2E_BASE_URL || qaCfg.webAppUrl;
-const ADMIN_PIN = process.env.E2E_ADMIN_PIN || 'mgsa2026';
+const ADMIN_PIN = String(process.env.E2E_ADMIN_PIN || '').trim();
 
 // Hard safety guard: NEVER run E2E tests against Production
 if (!TARGET_URL || TARGET_URL === prodCfg.webAppUrl || TARGET_URL.includes(prodCfg.scriptId)) {
@@ -77,6 +77,7 @@ test.describe('T4 Live Google QA End-to-End Verification', () => {
   });
 
   test('J3: QA Admin Console (?page=admin) unlocks with PIN and shows Teams, Waitlist Replacement & Match Settings', async ({ page }) => {
+    test.skip(!ADMIN_PIN, 'Set E2E_ADMIN_PIN in environment to run QA Admin Console unlock test.');
     await page.goto(`${TARGET_URL}?page=admin`, { waitUntil: 'domcontentloaded' });
     const app = await getAppRoot(page);
 
@@ -246,7 +247,7 @@ test.describe('T4 Live Google QA End-to-End Verification', () => {
   });
 
   test('J6 (AT-44): Deterministic CLOSED QA session disables all player registration controls (opt-in via E2E_RUN_MUTATIONS=1)', async ({ browser }) => {
-    test.skip(process.env.E2E_RUN_MUTATIONS !== '1', 'Set E2E_RUN_MUTATIONS=1 to run deterministic CLOSED session test.');
+    test.skip(process.env.E2E_RUN_MUTATIONS !== '1' || !ADMIN_PIN, 'Set E2E_RUN_MUTATIONS=1 and E2E_ADMIN_PIN to run deterministic CLOSED session test.');
     test.setTimeout(90000);
 
     function fmtToronto(offsetHours) {
@@ -367,7 +368,7 @@ test.describe('T4 Live Google QA End-to-End Verification', () => {
   });
 
   test('J8 (AT-54): Live simultaneous concurrent claimVacancy race under ScriptLock (opt-in via E2E_RUN_MUTATIONS=1)', async ({ browser }) => {
-    test.skip(process.env.E2E_RUN_MUTATIONS !== '1', 'Set E2E_RUN_MUTATIONS=1 with initialized QA ADMIN_PIN to run live AT-54 vacancy concurrency test.');
+    test.skip(process.env.E2E_RUN_MUTATIONS !== '1' || !ADMIN_PIN, 'Set E2E_RUN_MUTATIONS=1 and E2E_ADMIN_PIN with initialized QA ADMIN_PIN to run live AT-54 vacancy concurrency test.');
     test.setTimeout(180000);
 
     function fmtToronto(offsetHours) {
