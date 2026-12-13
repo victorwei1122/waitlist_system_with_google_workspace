@@ -1,6 +1,6 @@
-# T4 Handoff and Owner Decisions
+# T4 Handoff and Owner Decisions (Reconciled — V1.6.8)
 
-## 1. Next Steps to Complete Live `QA` E2E Execution
-1. Deploy the latest `src/app/` (`Code.gs`, `Index.html`, `Admin.html`, generated `EnvConfig.gs`) to **QA** via GitHub Actions (`Deploy Apps Script` -> `qa`) or `npm run deploy:qa`.
-2. Run `npm run test:e2e` to execute `J1`–`J3` against live `QA` in headless Chrome.
-3. Seed one synthetic profile in `Player Database Master [QA]` (e.g., `synth.player1@example.test`) and run `E2E_RUN_MUTATIONS=1 npm run test:e2e` to verify `J4` (`AT-12`, `AT-14`, `AT-36`).
+## 1. Owner Decisions Required
+1. **Sign Off Stage T4 (`FULL PASS`):** Confirm acceptance of the unified **`8 / 8` (`J1`–`J8`)** live Google `QA` `@10` Playwright E2E run (`3b436e6`, `4.0m`, `EXIT=0`, post-run cleanup verified, `47/47` local regression pass).
+2. **Authorize Committing T4 Evidence:** Explicitly authorize committing and pushing `docs/testing/reports/T4/` (and updating `docs/memory/PROJECT_STATE.md` to record Stage T4 `SIGNED OFF` + multi-env deploy versions `DEV @18` / `QA @10` / `UAT @2` / `PROD @7`) to `origin/main`.
+3. **Manual `PROD` Read-Only Smoke Check (Owner):** Unlock `PROD` `?page=admin` once with your private `PROD` `ADMIN_PIN` to visually confirm live production readiness.

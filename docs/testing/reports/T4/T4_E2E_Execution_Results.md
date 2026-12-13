@@ -1,19 +1,18 @@
-# T4 E2E Execution Results
+# T4 E2E Execution Results (Reconciled — V1.6.8 Unified `J1`–`J8`)
 
-- **Target Environment:** `QA` (`https://script.google.com/macros/s/AKfycbwazqUn5LHYmfRwhQRTUIg7dZn86qH7jw1WpqDSpCon3U6pbnvCQBfsBvpVVtQaQ4aL/exec`)
-- **Playwright Config:** `playwright.config.js` (`@playwright/test`, `channel: 'chrome'`, headless Chrome)
-- **Command Executed:** `E2E_RUN_MUTATIONS=1 npm run test:e2e` (`EXIT_CODE=0`, `2.2m` / `132s`)
-- **Raw Log:** [`runs/2026-12-06_2120/t4_e2e_full_t0_closure.log`](runs/2026-12-06_2120/t4_e2e_full_t0_closure.log)
-- **Summary Counts:** **`7` passed (`J1`–`J7`), `0` failed, `0` skipped**
+- **Run ID:** `2026-12-12_2257_3b436e6`
+- **Commit SHA:** `3b436e65003b0a203d09a07c4414d5b7950908e7` (`QA` Web App `@10`)
+- **Command:** `E2E_RUN_MUTATIONS=1 E2E_ADMIN_PIN=<qa-pin> npx playwright test tests/e2e/qa_e2e.spec.js --reporter=line`
+- **Outcome:** **`8 passed (4.0m)`**, `0` failed, `0` skipped (`EXIT=0`)
+- **Raw Log:** [`runs/2026-12-12_2257_3b436e6/t4_full_j1_j8_qa10.log`](runs/2026-12-12_2257_3b436e6/t4_full_j1_j8_qa10.log)
 
-## Journey Execution Table
-
-| Journey ID | Related ATs / T0 Gaps | Description | Status | Duration | Evidence / Notes |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **J1** | Isolation / `#envBadge` | Loads live `QA` `/exec`, verifies `#envBadge` = `qa`, and confirms `#tabAdmin` is absent | **`PASS`** | `5.0s` | Live `HtmlService` iframe rendered `Index.html` with `QA` badge. |
-| **J2** | `AT-42` (`UV-03`) | Multi-context anonymous access (`2` independent `browser.newContext()`) | **`PASS`** | `2.4s` | Both anonymous contexts loaded `QA` independently with zero login. |
-| **J3** | Admin Console | Loads live `QA` `/exec?page=admin`, unlocks with `ADMIN_PIN`, verifies Auto Teams, **Waiting List — Last-Minute Replacement Order**, and **Match Settings** | **`PASS`** | `5.3s` | Live `google.script.run` `getAdminData` succeeded against `QA` sheets. |
-| **J4** | `AT-12`, `AT-14`, `AT-36` (`UV-01`, `UV-03`) | Multi-player concurrent submit (3 contexts) + same-player concurrent double-submit + **simultaneous conflicting Submit vs Cancel race** + cleanup | **`PASS`** | `1.5m` | Zero duplicate rows under live `ScriptLock`; full cancellation cleanup verified. |
-| **J5** | `AT-33`, `AT-40` (`UV-02`) | Live `QA` Sheets API check of `Team_Board.Manual_Teams` Range Protection (Column E, strict non-warning, admin-only) & `America/Toronto` TimeZone | **`PASS`** | `1.6s` | Confirmed `protectedRangeId: 151523081` on Column E and `timeZone: America/Toronto`. |
-| **J6** | `AT-44` (`UV-03`) | Creates temporary `CLOSED` QA session `E2E_CLOSED`, opens as anonymous player, asserts `#s1 .b-closed` + `#email`, `.clear-btn`, `.btn-green`, `.btn-red` ALL `disabled`, then disables `E2E_CLOSED` | **`PASS`** | `19.6s` | Deterministic real-browser `CLOSED` control lockout verified live. |
-| **J7** | `AT-08`, `AT-09` (`UV-04`) | Live anonymous QA Google Form submission for synthetic Parent & Child (`synth.form.parent.*@example.test`, `synth.form.child.*@example.test`) | **`PASS`** | `6.2s` | Both anonymous submissions accepted and verified in `Player Database Master [QA]`. |
+| # | Journey | Result | Verification Highlights |
+| :-: | :--- | :---: | :--- |
+| 1 | `J1` — QA Player Web App Load | **`PASS`** | `#envBadge` shows `qa`; `#tabAdmin` count = `0` |
+| 2 | `J2` — Multi-Context Anonymous Access | **`PASS`** | 2 independent Chrome contexts load QA without Google login |
+| 3 | `J3` — QA Admin Console Unlock | **`PASS`** | Explicit `E2E_ADMIN_PIN` unlocks Teams, Waitlist, and Settings tabs |
+| 4 | `J4` — Concurrent Multi-Player & Submit/Cancel Race | **`PASS`** | 3-browser submit, double-submit idempotency, and Submit vs. Cancel race under live `ScriptLock` |
+| 5 | `J5` — Live Sheets Protection & Timezone | **`PASS`** | `Manual_Teams` (Column E) protected + `America/Toronto` verified via Sheets API |
+| 6 | `J6` — Deterministic `CLOSED` Controls (`AT-44`) | **`PASS`** | `E2E_CLOSED` disables all registration controls; rule disabled in `finally` |
+| 7 | `J7` — Live Anonymous Google Form (`AT-08`/`AT-09`) | **`PASS`** | Synthetic Parent & Child responses confirmed in `Player Database Master [QA]` |
+| 8 | `J8` — Simultaneous Concurrent `claimVacancy` (`AT-54`) | **`PASS`** | Live `ScriptLock` race: 1 `VACANCY_CLAIMED`, 1 `SLOT_ALREADY_TAKEN`, 0 existing moved; `E2E_VACANCY` disabled in `finally` |
