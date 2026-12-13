@@ -18,7 +18,7 @@ Turn **either a raw business use case** (via `ai-business-consultant` Gates `G-2
 - **Entry Mode A — Raw Idea / Business Use Case (No TDD Yet):**
   Load [`.agents/skills/ai-business-consultant/SKILL.md`](../ai-business-consultant/SKILL.md) first to run:
   - **Gate `G-2` (`P-02`):** Interactive Business, Functional (`FR`), Non-Functional (`NFR`), and Financial/TCO/ROI (`FIN`) discovery.
-  - **Gate `G-1` (`P-01`):** Meritocratic, stack- & provider-agnostic architecture comparison (with 3-tier TCO matrix) + authoritative `docs/TDD_V1.0.md` authoring.
+  - **Gate `G-1` (`P-01A` / `P-01B`):** Meritocratic, stack- & provider-agnostic architecture comparison (with 3-tier TCO matrix) + authoritative `docs/TDD_V1.0.md` authoring.
   Then continue directly into **Gate `G0`** below.
 - **Entry Mode B — Existing TDD Supplied:**
   Start directly at **Gate `G0`** below.
@@ -48,8 +48,8 @@ Execute gates strictly in order. Stop at every human gate for Project Owner revi
 - **Stop for Human Gate:** Project Owner confirms facts and resolves/defers gaps.
 
 ### Gate `G1` — Project Initialization & Early Test Strategy (`P02` + Initial `P08`)
-- Propose and (after approval) scaffold the minimum repository layout appropriate for the **chosen tech stack** (`src/`, `tests/`, `docs/`, `config/`, `.github/`), runtime/dependencies, `.gitignore`, fail-closed environment configuration (`DEV`/`QA`/`UAT`/`PROD` with zero implicit `PROD` fallback), secrets policy, cost/quota guardrails, and runnable baseline test command.
-- Define the layered test strategy early (`Legacy`, `L1 Unit`, `L2 Integration`, `L3 Acceptance`, `L4 Live E2E`) and acceptance-criteria traceability format.
+- Propose and (after approval) scaffold the minimum repository layout appropriate for the **chosen tech stack** (`src/`, `tests/`, `docs/`, `config/`, `.github/`), runtime/dependencies, `.gitignore`, fail-closed environment configuration (`DEV`/`QA`/`UAT`/`PROD` with zero implicit `PROD` fallback), secrets policy (zero hardcoded secrets/PINs in `src/` or `tests/`), static lint/syntax/typecheck gate, cost/quota guardrails, and runnable baseline test command.
+- Define the layered test strategy early (`L1 Unit`, `L2 Integration`, `L3 Acceptance`, `L4 Live E2E`, plus optional `Legacy` regression layer for migrations) and acceptance-criteria traceability format.
 - Validate setup commands and clean-clone reproducibility.
 
 ### Gate `G2` — Structured Knowledge Extraction (`P03`)
@@ -70,12 +70,12 @@ Execute gates strictly in order. Stop at every human gate for Project Owner revi
 - If any `H1`–`H7` fails, classify root cause (source gap, extraction omission, unclear `AGENTS.md`, weak Skill, stale Memory) and fix before proceeding.
 
 ### Gate `G5` — Bounded Development & Independent QA (`P06` + `P07`)
-- Execute bounded tasks with explicit Task Contracts (ID, AT refs, scope, files, tests, evidence).
-- Run **Independent QA** (separate session/context inspecting actual code, assertions, coverage, and raw logs—never trusting the Developer summary alone).
+- **Development (`P06`):** Load [`.agents/skills/ai-software-developer/SKILL.md`](../ai-software-developer/SKILL.md) to execute bounded tasks with explicit Task Contracts (ID, AT refs, scope, files, static lint/typecheck, tests, evidence).
+- **Independent QA (`P07`):** Load [`.agents/skills/ai-qa-auditor/SKILL.md`](../ai-qa-auditor/SKILL.md) in a separate session/context to inspect actual code, assertions, strictly scoped coverage, secret/doc-drift checks, and raw logs—never trusting the Developer summary alone.
 - Enforce closed-loop **Defect Lifecycle**: `Defect ID` → link to AT/evidence → Developer fix + regression test → Independent QA retest → Close/Reopen.
 
 ### Gate `G6` — Release Controls, FinOps Guardrails & Event-Triggered Memory (`P09`, `P10`, `P11`)
-- Define environment isolation, CI gates, branch/environment protections, cloud billing alerts / quota caps, rollback steps, and explicit human production authorization.
+- Load [`.agents/skills/ai-release-guard/SKILL.md`](../ai-release-guard/SKILL.md) to define and enforce environment isolation, CI/lint/secret-scan gates, branch/environment protections, zero-downtime migration & health-check rules, cloud billing alerts / quota caps, rollback steps, and explicit human production authorization.
 - Verify platform settings separately from documentation (a written rule is not proof a platform guard or billing cap is enabled).
 - Update `docs/memory/` on meaningful events (requirements, ADRs, cost/stack changes, tasks, QA defects, releases, handovers) with human review.
 

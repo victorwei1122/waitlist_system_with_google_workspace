@@ -1,10 +1,4 @@
 **/*
-!Code.gs
-!EnvConfig.gs
-!Index.html
-!Admin.html
-!ProfileMaster.gs
-!appsscript.json
 !src/app/Code.gs
 !src/app/EnvConfig.gs
 !src/app/Index.html

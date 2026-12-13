@@ -162,9 +162,7 @@ function detectBoundEnv_() {
       }
     }
   } catch (_) {}
-  return gen && gen.ENV_NAME
-    ? { env: gen.ENV_NAME, profileSheetId: gen.PROFILE_SHEET_ID, profileFormUrl: gen.PROFILE_FORM_URL }
-    : null;
+  return null;
 }
 
 function getEnvName_() {
@@ -186,40 +184,73 @@ function getAdminPin_() {
   return getScriptProp_('ADMIN_PIN', '');
 }
 
-function verifyAdminPin_(pin) {
-  const provided = String(pin == null ? '' : pin).trim();
-  const expected = getAdminPin_();
-  return Boolean(expected && provided && provided === expected);
-}
+const PIN_RATE_LIMIT_KEY_ = 'MGSA_ADMIN_PIN_FAILS';
+const PIN_RATE_LIMIT_MAX_ = 20;
+const PIN_RATE_LIMIT_WINDOW_SEC_ = 900;
 
 function requireAdminPin_(pin, customInvalidMsg) {
   const expected = getAdminPin_();
   if (!expected) {
     return err_(
       'ADMIN_PIN_NOT_INITIALIZED',
-      'Admin passcode is not initialized. Run configureEnvironment() or set ADMIN_PIN in ScriptProperties.'
+      'Admin passcode is not initialized. Run configureEnvironment_() or set ADMIN_PIN in ScriptProperties.'
     );
   }
+  let cache = null;
+  let fails = 0;
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService.getScriptCache) {
+      cache = CacheService.getScriptCache();
+      fails = parseInt(cache.get(PIN_RATE_LIMIT_KEY_) || '0', 10) || 0;
+      if (fails >= PIN_RATE_LIMIT_MAX_) {
+        return err_('RATE_LIMITED', 'Too many invalid passcode attempts. Please wait 15 minutes and try again.');
+      }
+    }
+  } catch (_) {}
   const provided = String(pin == null ? '' : pin).trim();
   if (!provided || provided !== expected) {
+    try {
+      if (cache) cache.put(PIN_RATE_LIMIT_KEY_, String(fails + 1), PIN_RATE_LIMIT_WINDOW_SEC_);
+    } catch (_) {}
     return err_('UNAUTHORIZED', customInvalidMsg || 'Invalid admin passcode.');
   }
+  try {
+    if (cache && fails > 0 && typeof cache.remove === 'function') cache.remove(PIN_RATE_LIMIT_KEY_);
+  } catch (_) {}
   return null;
 }
 
 /**
  * Sets Script Properties for the current Apps Script deployment (dev / qa / uat / prod).
- * Run once per environment from the Apps Script editor or via `clasp run`.
+ * Private (`_` suffix) so it cannot be invoked via anonymous Web App `google.script.run`.
+ * Run once per environment from the Apps Script editor.
  */
-function configureEnvironment(envName, profileSheetId, profileFormUrl, adminPin) {
-  const props = PropertiesService.getScriptProperties();
-  const updates = {};
-  if (envName) updates.ENV_NAME = String(envName).trim().toLowerCase();
-  if (profileSheetId) updates.PROFILE_SHEET_ID = String(profileSheetId).trim();
-  if (profileFormUrl) updates.PROFILE_FORM_URL = String(profileFormUrl).trim();
-  if (adminPin) updates.ADMIN_PIN = String(adminPin).trim();
-  props.setProperties(updates, false);
-  return props.getProperties();
+function configureEnvironment_(envName, profileSheetId, profileFormUrl, adminPin) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
+    return err_('LOCK_TIMEOUT', 'System busy. Please retry.');
+  }
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const updates = {};
+    if (envName) updates.ENV_NAME = String(envName).trim().toLowerCase();
+    if (profileSheetId) updates.PROFILE_SHEET_ID = String(profileSheetId).trim();
+    if (profileFormUrl) updates.PROFILE_FORM_URL = String(profileFormUrl).trim();
+    if (adminPin) updates.ADMIN_PIN = String(adminPin).trim();
+    if (Object.keys(updates).length) {
+      props.setProperties(updates, false);
+    }
+    const all = props.getProperties();
+    return {
+      ok: true,
+      ENV_NAME: all.ENV_NAME || '',
+      PROFILE_SHEET_ID: all.PROFILE_SHEET_ID || '',
+      PROFILE_FORM_URL: all.PROFILE_FORM_URL || '',
+      adminPinConfigured: Boolean(all.ADMIN_PIN),
+    };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function doGet(e) {
@@ -253,25 +284,26 @@ function onOpen() {
   const ui = getUiSafely_();
   if (!ui) return;
   ui.createMenu('Signup Admin')
-    .addItem('Setup / Repair Sheets (TDD V1.6.8)', 'setupSystem')
-    .addItem('Rebuild Teams (Current Cycles)', 'rebuildAllCurrentTeams')
+    .addItem('Setup / Repair Sheets (TDD V1.6.8)', 'setupSystem_')
+    .addItem('Rebuild Teams (Current Cycles)', 'rebuildAllCurrentTeams_')
     .addToUi();
 }
 
 /**
  * One-click initializer: creates/repairs Schedule_Rules, Registrations, Team_Board,
  * removes obsolete prototype tabs and old triggers, and protects Manual_Teams.
+ * Private (`_` suffix) so it cannot be invoked via anonymous Web App `google.script.run`.
  */
-function setupSystem() {
+function setupSystem_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const ui = getUiSafely_();
   if (ui) {
     const ans = ui.alert(
-      'Setup / Repair Sheets (TDD V1.6.7)',
+      'Setup / Repair Sheets (TDD V1.6.8)',
       'This will:\n' +
-        '1. Create or repair Schedule_Rules, Registrations, and Team_Board.\n' +
+        '1. Create or repair Schedule_Rules, Registrations, Team_Board, and Audit_Log.\n' +
         '2. Delete old prototype tabs (if present).\n' +
-        '3. Remove old triggers (none required in V1.6.7).\n' +
+        '3. Remove old triggers (none required in V1.6.8).\n' +
         '4. Protect Team_Board Manual_Teams for administrators only.\n\nContinue?',
       ui.ButtonSet.YES_NO
     );
@@ -422,6 +454,9 @@ function checkProfile(rawEmail, sessionCode, optNow) {
 function getProfileDirectory(forceFresh) {
   const src = loadProfiles_(Boolean(forceFresh));
   if (!src.ok) {
+    if (src.code === 'ENV_NOT_CONFIGURED') {
+      return err_('ENV_NOT_CONFIGURED', src.message || 'Environment is not configured (PROFILE_SHEET_ID is missing).');
+    }
     return err_('PROFILE_SOURCE_UNAVAILABLE', 'Player profile source is temporarily unavailable.');
   }
   const items = [];
@@ -452,18 +487,28 @@ function searchProfiles(rawQuery) {
   return { ok: true, matches: matches };
 }
 
-/** §14.3 Submit */
-function submitRegistration(sessionCode, rawEmail, optNow) {
+/** §14.3 Submit (public Web App RPC — always uses authoritative server clock) */
+function submitRegistration(sessionCode, rawEmail) {
+  return mutateRegistration_('SUBMIT', sessionCode, rawEmail, Date.now());
+}
+
+/** Internal/test clock-injectable submit helper (not exposed to google.script.run) */
+function submitRegistration_(sessionCode, rawEmail, optNow) {
   return mutateRegistration_('SUBMIT', sessionCode, rawEmail, optNow);
 }
 
-/** §14.4 Cancel */
-function cancelRegistration(sessionCode, rawEmail, optNow) {
+/** §14.4 Cancel (public Web App RPC — always uses authoritative server clock) */
+function cancelRegistration(sessionCode, rawEmail) {
+  return mutateRegistration_('CANCEL', sessionCode, rawEmail, Date.now());
+}
+
+/** Internal/test clock-injectable cancel helper (not exposed to google.script.run) */
+function cancelRegistration_(sessionCode, rawEmail, optNow) {
   return mutateRegistration_('CANCEL', sessionCode, rawEmail, optNow);
 }
 
-/** §14.5 Rebuild (backend maintenance — never touches Manual_Teams) */
-function rebuildTeams(sessionCode, cycleKey, optNow) {
+/** §14.5 Rebuild (private backend maintenance — never touches Manual_Teams) */
+function rebuildTeams_(sessionCode, cycleKey, optNow) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
     return err_('LOCK_TIMEOUT', 'System busy. Please retry.');
@@ -479,6 +524,7 @@ function rebuildTeams(sessionCode, cycleKey, optNow) {
     const profiles = loadProfiles_(true);
     const regs = readRegistrations_(ss);
     reconcileAndRebuildInternal_(ss, regs, item.rule, item.win, ck, now, profiles.ok ? profiles : null, 'REBUILD');
+    invalidatePayloadCache_();
     flushSafely_();
     return { ok: true, sessionCode: item.rule.sessionCode, cycleKey: ck };
   } finally {
@@ -486,13 +532,13 @@ function rebuildTeams(sessionCode, cycleKey, optNow) {
   }
 }
 
-function rebuildAllCurrentTeams() {
+function rebuildAllCurrentTeams_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const now = Date.now();
   const done = [];
   loadSessions_(ss, now).forEach(function (s) {
     if (s.rule.enabled && s.win.ok) {
-      const res = rebuildTeams(s.rule.sessionCode, s.win.cycleKey, now);
+      const res = rebuildTeams_(s.rule.sessionCode, s.win.cycleKey, now);
       if (res.ok) done.push(s.win.cycleKey);
     }
   });
@@ -673,6 +719,7 @@ function adminSaveManualTeams(pin, sessionCode, manualText, optNow) {
         nowMs: now, cycleKey: item.win.cycleKey, sessionCode: item.rule.sessionCode,
         eventType: 'ROSTER_FROZEN_REJECTED', actorRole: 'ADMIN', details: 'adminSaveManualTeams blocked after freeze',
       });
+      flushSafely_();
       return err_('ROSTER_FROZEN', 'Roster is frozen ' + item.win.rosterFreezeHours + ' hour(s) before kickoff. Manual team edits are locked.');
     }
 
@@ -684,7 +731,7 @@ function adminSaveManualTeams(pin, sessionCode, manualText, optNow) {
 
     let row = findBoardRow_(sheet, map, item.win.cycleKey, item.rule.sessionCode);
     if (row === -1) {
-      ensureBoardUpToDate_(ss, item, now);
+      ensureBoardUpToDate_(ss, item, now, true);
       row = findBoardRow_(sheet, map, item.win.cycleKey, item.rule.sessionCode);
       if (row === -1) {
         row = Math.max(sheet.getLastRow() + 1, 2);
@@ -698,12 +745,16 @@ function adminSaveManualTeams(pin, sessionCode, manualText, optNow) {
     if (!cleaned) {
       writeBoardFinalStatus_(ss, item.win.cycleKey, item.rule.sessionCode, '');
     }
-    appendAuditLog_(ss, {
+    const auditRes = appendAuditLog_(ss, {
       nowMs: now, cycleKey: item.win.cycleKey, sessionCode: item.rule.sessionCode,
       eventType: 'MANUAL_TEAMS_UPDATED', actorRole: 'ADMIN',
       details: cleaned ? 'Saved manual team override' : 'Cleared manual team override',
     });
+    invalidatePayloadCache_();
     flushSafely_();
+    if (!auditRes.ok) {
+      return err_('AUDIT_LOG_WRITE_FAILED', 'Manual teams saved, but Audit_Log write failed: ' + auditRes.error);
+    }
 
     return buildAdminDataInternal_(ss, item.rule.sessionCode, now);
   } catch (e) {
@@ -738,6 +789,7 @@ function adminFinalizeTeams(pin, sessionCode, optNow) {
         nowMs: now, cycleKey: item.win.cycleKey, sessionCode: item.rule.sessionCode,
         eventType: 'ROSTER_FROZEN_REJECTED', actorRole: 'ADMIN', details: 'adminFinalizeTeams blocked after freeze',
       });
+      flushSafely_();
       return err_('ROSTER_FROZEN', 'Roster is frozen ' + item.win.rosterFreezeHours + ' hour(s) before kickoff.');
     }
 
@@ -760,6 +812,7 @@ function adminFinalizeTeams(pin, sessionCode, optNow) {
       eventType: 'TEAMS_FINALIZED', actorRole: 'ADMIN',
       newStatus: 'FINALIZED', details: 'Finalized ' + frozenTeams.length + ' teams (' + active.length + ' ACTIVE, ' + waitlist.length + ' WAITLIST)',
     });
+    invalidatePayloadCache_();
     flushSafely_();
     return buildAdminDataInternal_(ss, item.rule.sessionCode, now);
   } catch (e) {
@@ -773,20 +826,38 @@ function adminFinalizeTeams(pin, sessionCode, optNow) {
 function adminRebuildTeams(pin, sessionCode, optNow) {
   const authErr = requireAdminPin_(pin);
   if (authErr) return authErr;
-  const now = nowMs_(optNow);
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sessions = loadSessions_(ss, now);
-  const item = findSession_(sessions, sessionCode) || chooseSession_(sessions, sessionCode, now);
-  if (item && item.win.ok && isRosterFrozen_(item.win, item.rule, now)) {
-    appendAuditLog_(ss, {
-      nowMs: now, cycleKey: item.win.cycleKey, sessionCode: item.rule.sessionCode,
-      eventType: 'ROSTER_FROZEN_REJECTED', actorRole: 'ADMIN', details: 'adminRebuildTeams blocked after freeze',
-    });
-    return err_('ROSTER_FROZEN', 'Roster is frozen ' + item.win.rosterFreezeHours + ' hour(s) before kickoff.');
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
+    return err_('LOCK_TIMEOUT', 'System busy. Please retry.');
   }
-  const reb = rebuildTeams(sessionCode, '', now);
-  if (!reb.ok) return reb;
-  return buildAdminDataInternal_(ss, sessionCode, now);
+  try {
+    const now = nowMs_(optNow);
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sessions = loadSessions_(ss, now);
+    const item = findSession_(sessions, sessionCode) || chooseSession_(sessions, sessionCode, now);
+    if (!item || !item.win.ok) {
+      return err_('SCHEDULE_CONFIG_ERROR', 'Target session is unavailable.');
+    }
+    if (isRosterFrozen_(item.win, item.rule, now)) {
+      appendAuditLog_(ss, {
+        nowMs: now, cycleKey: item.win.cycleKey, sessionCode: item.rule.sessionCode,
+        eventType: 'ROSTER_FROZEN_REJECTED', actorRole: 'ADMIN', details: 'adminRebuildTeams blocked after freeze',
+      });
+      flushSafely_();
+      return err_('ROSTER_FROZEN', 'Roster is frozen ' + item.win.rosterFreezeHours + ' hour(s) before kickoff.');
+    }
+    const profiles = loadProfiles_(true);
+    const regs = readRegistrations_(ss);
+    reconcileAndRebuildInternal_(ss, regs, item.rule, item.win, item.win.cycleKey, now, profiles.ok ? profiles : null, 'REBUILD');
+    invalidatePayloadCache_();
+    flushSafely_();
+    return buildAdminDataInternal_(ss, item.rule.sessionCode, now);
+  } catch (e) {
+    logError_('adminRebuildTeams', 'SERVER_ERROR', sessionCode, '', e);
+    return err_('SERVER_ERROR', (e && e.message) || 'Failed to rebuild teams.');
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function adminSaveScheduleRule(pin, ruleInput, optNow) {
@@ -903,11 +974,17 @@ function adminSaveScheduleRule(pin, ruleInput, optNow) {
     sheet.getRange(targetRow, 5, 1, 4).setNumberFormat('@');
     sheet.getRange(targetRow, 3, 1, 1).insertCheckboxes();
 
-    if (enabled && winCheck.ok) {
+    if (enabled && winCheck.ok && !isRosterFrozen_(winCheck, candidateRule, now)) {
       const profiles = loadProfiles_(true);
       const regs = readRegistrations_(ss);
       reconcileAndRebuildInternal_(ss, regs, candidateRule, winCheck, winCheck.cycleKey, now, profiles.ok ? profiles : null, 'REBUILD');
     }
+    appendAuditLog_(ss, {
+      nowMs: now, cycleKey: winCheck.cycleKey, sessionCode: code,
+      eventType: 'SCHEDULE_RULE_UPDATED', actorRole: 'ADMIN',
+      details: 'Saved schedule rule (enabled=' + enabled + ', freeze=' + rosterFreezeHours + 'h)',
+    });
+    invalidatePayloadCache_();
     flushSafely_();
 
     return buildAdminDataInternal_(ss, code, now);
@@ -926,8 +1003,27 @@ function adminChangePin(currentPin, newPin) {
   if (cleanNew.length < 4) {
     return err_('INVALID_INPUT', 'New passcode must be at least 4 characters.');
   }
-  PropertiesService.getScriptProperties().setProperties({ ADMIN_PIN: cleanNew }, false);
-  return { ok: true };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(APP.LOCK_TIMEOUT_MS)) {
+    return err_('LOCK_TIMEOUT', 'System busy. Please retry.');
+  }
+  try {
+    PropertiesService.getScriptProperties().setProperties({ ADMIN_PIN: cleanNew }, false);
+    try {
+      const ss = SpreadsheetApp.getActiveSpreadsheet();
+      if (ss) {
+        appendAuditLog_(ss, {
+          nowMs: Date.now(), cycleKey: '', sessionCode: '',
+          eventType: 'ADMIN_PIN_CHANGED', actorRole: 'ADMIN',
+          details: 'Admin passcode rotated via Admin Console',
+        });
+        flushSafely_();
+      }
+    } catch (_) {}
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /**
@@ -959,6 +1055,7 @@ function adminDropPlayer(pin, sessionCode, rawEmail, optNow) {
         eventType: 'ROSTER_FROZEN_REJECTED', actorRole: 'ADMIN', targetEmail: email,
         details: 'adminDropPlayer blocked after freeze',
       });
+      flushSafely_();
       return err_('ROSTER_FROZEN', 'Roster is frozen ' + item.win.rosterFreezeHours + ' hour(s) before kickoff.');
     }
 
@@ -1026,6 +1123,7 @@ function adminDropPlayer(pin, sessionCode, rawEmail, optNow) {
         formatAllPlayersText_(activeAfter, waitlistBefore),
         formatAutoTeamsText_(autoAfter)
       );
+      invalidatePayloadCache_();
       flushSafely_();
       const adminOut = buildAdminDataInternal_(ss, item.rule.sessionCode, now);
       adminOut.lateCancelMode = true;
@@ -1206,6 +1304,12 @@ function adminLateCancelReplace(pin, sessionCode, rawDroppedEmails, rawConfirmed
       formatAllPlayersText_(finalActive, finalWaitlist),
       formatAutoTeamsText_(autoAfter)
     );
+    appendAuditLog_(ss, {
+      nowMs: now, cycleKey: item.win.cycleKey, sessionCode: item.rule.sessionCode,
+      eventType: 'LATE_REPLACEMENT_APPLIED', actorRole: 'ADMIN',
+      details: replacementResult.summaryText || ('Drops: ' + droppedList.length + ', Subs: ' + replacementResult.replacements.length),
+    });
+    invalidatePayloadCache_();
     flushSafely_();
 
     const adminOut = buildAdminDataInternal_(ss, item.rule.sessionCode, now);
@@ -1249,7 +1353,7 @@ function adminUpdateSkillAudit(pin, rawEmail, rawSkillAudit, optNow) {
     const now = nowMs_(optNow);
     const sessions = loadSessions_(ss, now);
     const frozenSession = sessions.filter(function (s) {
-      return s && s.win && s.win.ok && isRosterFrozen_(s.win, s.rule, now);
+      return s && s.rule && s.rule.enabled && s.win && s.win.ok && isRosterFrozen_(s.win, s.rule, now) && now < s.win.tEvent;
     })[0];
     if (frozenSession) {
       appendAuditLog_(ss, {
@@ -1264,7 +1368,6 @@ function adminUpdateSkillAudit(pin, rawEmail, rawSkillAudit, optNow) {
       flushSafely_();
       return err_('ROSTER_FROZEN', 'Roster is frozen before kickoff; skill audit updates that alter the active roster are locked.');
     }
-    const item = chooseSession_(sessions, '', now);
 
     const profileSheetId = getProfileSheetId_();
     if (!profileSheetId) {
@@ -1298,21 +1401,35 @@ function adminUpdateSkillAudit(pin, rawEmail, rawSkillAudit, optNow) {
       }
     } catch (_) {}
 
-    if (item && item.win.ok) {
-      const profiles = loadProfiles_(true);
-      const regs = readRegistrations_(ss);
-      reconcileAndRebuildInternal_(
-        ss,
-        regs,
-        item.rule,
-        item.win,
-        item.win.cycleKey,
-        now,
-        profiles.ok ? profiles : null,
-        'SKILL_AUDIT'
-      );
-      flushSafely_();
-    }
+    const profiles = loadProfiles_(true);
+    const regs = readRegistrations_(ss);
+    sessions.forEach(function (s) {
+      if (s && s.rule && s.rule.enabled && s.win && s.win.ok && !isRosterFrozen_(s.win, s.rule, now)) {
+        reconcileAndRebuildInternal_(
+          ss,
+          regs,
+          s.rule,
+          s.win,
+          s.win.cycleKey,
+          now,
+          profiles.ok ? profiles : null,
+          'SKILL_AUDIT'
+        );
+      }
+    });
+    const activeItem = chooseSession_(sessions, '', now);
+    appendAuditLog_(ss, {
+      nowMs: now,
+      cycleKey: activeItem && activeItem.win && activeItem.win.ok ? activeItem.win.cycleKey : '',
+      sessionCode: activeItem && activeItem.rule ? activeItem.rule.sessionCode : '',
+      eventType: 'SKILL_AUDIT_UPDATED',
+      actorRole: 'ADMIN',
+      targetEmail: email,
+      newStatus: auditNum === '' ? 'CLEARED' : String(auditNum),
+      details: 'Updated Skill_Level_Audit to ' + (auditNum === '' ? '(self)' : auditNum),
+    });
+    invalidatePayloadCache_();
+    flushSafely_();
     return buildAdminDataInternal_(ss, '', now);
   } catch (e) {
     logError_('adminUpdateSkillAudit', 'SERVER_ERROR', '', '', e);
@@ -1417,6 +1534,7 @@ function mutateRegistration_(action, sessionCode, rawEmail, optNow) {
         eventType: 'ROSTER_FROZEN_REJECTED', actorRole: 'PLAYER', targetEmail: email,
         details: action + ' blocked after freeze (' + win.freezeDisplay + ')',
       });
+      flushSafely_();
       return err_('ROSTER_FROZEN', 'Roster is frozen ' + win.rosterFreezeHours + ' hour(s) before kickoff (' + win.freezeDisplay + '). No further changes are allowed.', {
         payload: buildPayload_(ss, sessions, item, now),
       });
@@ -2543,8 +2661,14 @@ function claimVacantSlotInManualText_(rawText, targetTeamName, playerObj) {
  * Public Player Endpoint (V1.6.8 Late Cancellation & Vacancy Claiming):
  * Allows an existing WAITLIST player to claim a [VACANT] slot on FINALIZED teams
  * First-Come, First-Served (FCFS) under ScriptLock until Kickoff - Roster_Freeze_Hours.
+ * Always uses authoritative server clock (never trusts client-supplied timestamp).
  */
-function claimVacancy(sessionCode, rawEmail, optNow) {
+function claimVacancy(sessionCode, rawEmail) {
+  return claimVacancy_(sessionCode, rawEmail, Date.now());
+}
+
+/** Internal/test clock-injectable vacancy claim helper (not exposed to google.script.run) */
+function claimVacancy_(sessionCode, rawEmail, optNow) {
   const email = normalizeEmail(rawEmail);
   if (!isValidEmail(email)) {
     return err_('INVALID_EMAIL', 'Please enter a valid email address.');
@@ -2575,6 +2699,7 @@ function claimVacancy(sessionCode, rawEmail, optNow) {
         eventType: 'ROSTER_FROZEN_REJECTED', actorRole: 'PLAYER', targetEmail: email,
         details: 'claimVacancy blocked after freeze (' + win.freezeDisplay + ')',
       });
+      flushSafely_();
       return err_('ROSTER_FROZEN', 'Roster is frozen ' + win.rosterFreezeHours + ' hour(s) before kickoff (' + win.freezeDisplay + ').', {
         payload: buildPayload_(ss, sessions, item, now),
       });
@@ -2612,6 +2737,7 @@ function claimVacancy(sessionCode, rawEmail, optNow) {
         playerId: claimantRow.v.Player_ID, targetEmail: email, targetName: claimantObj.name,
         prevStatus: 'WAITLIST', newStatus: 'WAITLIST', details: 'SLOT_ALREADY_TAKEN',
       });
+      flushSafely_();
       return err_('SLOT_ALREADY_TAKEN', 'This vacant spot has already been claimed by another waitlisted player.', {
         payload: buildPayload_(ss, sessions, item, now, regs, rawManual),
       });
@@ -2936,6 +3062,10 @@ function serializeTeamsToManualText_(teams) {
     (t.players || []).forEach(function (p) {
       lines.push(p.name + ' | ' + p.email);
     });
+    const vac = Math.max(0, Number(t.vacantSlots) || 0);
+    for (let v = 0; v < vac; v++) {
+      lines.push('[VACANT]');
+    }
     blocks.push(lines.join('\n'));
   });
   return blocks.join('\n\n');
@@ -3479,7 +3609,7 @@ function readManualTeams_(ss, cycleKey, code) {
 }
 
 /** §13.1: Ensure Team_Board row exists and trigger generation if delay just elapsed (1-RPC read). */
-function ensureBoardUpToDate_(ss, item, nowMs) {
+function ensureBoardUpToDate_(ss, item, nowMs, callerHoldsLock) {
   const sheet = ss.getSheetByName(APP.SHEETS.BOARD);
   if (!sheet) return null;
   const lastRow = sheet.getLastRow();
@@ -3519,6 +3649,18 @@ function ensureBoardUpToDate_(ss, item, nowMs) {
     return { regs: null, manualText: manualText, finalStatus: finalStatus };
   }
 
+  if (callerHoldsLock) {
+    try {
+      const regs = readRegistrations_(ss);
+      const manualText = reconcileAndRebuildInternal_(ss, regs, item.rule, item.win, item.win.cycleKey, nowMs, null, 'INIT');
+      flushSafely_();
+      return { regs: regs, manualText: manualText };
+    } catch (e) {
+      logError_('ensureBoardUpToDate_', 'TEAM_BOARD_ERROR', item.rule.sessionCode, item.win.cycleKey, e);
+      return null;
+    }
+  }
+
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(3000)) return null;
   try {
@@ -3546,7 +3688,7 @@ function headerMap_(sheet) {
 }
 
 // ============================================================================
-// PROFILE MASTER (READ-ONLY + 30s SCRIPT CACHE WITH MISS BYPASS)
+// PROFILE MASTER (READ-ONLY + 300s SCRIPT CACHE WITH MISS BYPASS)
 // ============================================================================
 
 let profileCache_ = null;
@@ -3612,6 +3754,9 @@ function loadProfiles_(forceFresh) {
 function lookupProfile_(email) {
   let src = loadProfiles_(false);
   if (!src.ok) {
+    if (src.code === 'ENV_NOT_CONFIGURED') {
+      return err_('ENV_NOT_CONFIGURED', src.message || 'Environment is not configured (PROFILE_SHEET_ID is missing).');
+    }
     return err_('PROFILE_SOURCE_UNAVAILABLE', 'Player profile source is temporarily unavailable.');
   }
   let list = src.byEmail[email] || [];
@@ -3619,6 +3764,9 @@ function lookupProfile_(email) {
   if (!list.length) {
     src = loadProfiles_(true);
     if (!src.ok) {
+      if (src.code === 'ENV_NOT_CONFIGURED') {
+        return err_('ENV_NOT_CONFIGURED', src.message || 'Environment is not configured (PROFILE_SHEET_ID is missing).');
+      }
       return err_('PROFILE_SOURCE_UNAVAILABLE', 'Player profile source is temporarily unavailable.');
     }
     list = src.byEmail[email] || [];
@@ -3851,14 +3999,19 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     APP,
     doGet,
-    setupSystem,
+    setupSystem: setupSystem_,
+    setupSystem_,
     getPageData,
     checkProfile,
     getProfileDirectory,
     searchProfiles,
-    submitRegistration,
-    cancelRegistration,
-    rebuildTeams,
+    submitRegistration: submitRegistration_,
+    submitRegistrationPublic: submitRegistration,
+    cancelRegistration: cancelRegistration_,
+    cancelRegistrationPublic: cancelRegistration,
+    rebuildTeams: rebuildTeams_,
+    rebuildTeams_,
+    rebuildAllCurrentTeams_,
     normalizeEmail,
     isValidEmail,
     normalizeAgeGroup,
@@ -3873,7 +4026,8 @@ if (typeof module !== 'undefined' && module.exports) {
     zonedWallClockToEpochMs,
     getZonedParts_,
     resetProfileCacheForTests_,
-    configureEnvironment,
+    configureEnvironment: configureEnvironment_,
+    configureEnvironment_,
     getEnvName_,
     getProfileSheetId_,
     getProfileFormUrl_,
@@ -3886,7 +4040,8 @@ if (typeof module !== 'undefined' && module.exports) {
     adminUpdateSkillAudit,
     adminRecordNoShow,
     adminFinalizeTeams,
-    claimVacancy,
+    claimVacancy: claimVacancy_,
+    claimVacancyPublic: claimVacancy,
     getLateCancellationPhase,
     isRosterFrozen_,
     getRosterPhase,

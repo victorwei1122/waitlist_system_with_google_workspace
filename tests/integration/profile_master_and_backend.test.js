@@ -69,6 +69,15 @@ describe('L2 Integration — ProfileMaster.gs Form Sync, UUID Reuse & Child Prof
     assert.equal(updatedEvents[0][2], parentPid);
     assert.equal(updatedEvents[0][3], 'parent@example.test');
 
+    // F-09: Re-syncing unchanged historical Form Responses must emit 0 phantom PROFILE_UPDATED rows
+    pm.syncAllFormResponsesToProfiles();
+    const auditRowsAfterResync = auditSheet.getRange(2, 1, auditSheet.getLastRow() - 1, 6).getValues();
+    assert.equal(
+      auditRowsAfterResync.filter((r) => r[1] === 'PROFILE_UPDATED').length,
+      1,
+      'Unchanged re-sync must not emit phantom PROFILE_UPDATED rows'
+    );
+
     // P1: Verify Profile_Audit_Log write failures are surfaced (never silently swallowed)
     const origAuditGetRange = auditSheet.getRange.bind(auditSheet);
     auditSheet.getRange = (...args) => {

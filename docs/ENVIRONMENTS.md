@@ -1,6 +1,6 @@
 # Environments Guide (`dev`, `qa`, `uat`, `prod`)
 
-All 4 environments share the exact same codebase (`Code.gs`, `Index.html`, `appsscript.json`, `ProfileMaster.gs`) and are isolated by Google Drive folder, Sheets, Form, and Apps Script `ScriptProperties`.
+All 4 environments share the exact same codebase (`src/app/Code.gs`, `src/app/Index.html`, `src/app/Admin.html`, `src/app/appsscript.json`, `src/profile-master/ProfileMaster.gs`) and are isolated by Google Drive folder, Sheets, Form, and Apps Script `ScriptProperties`.
 
 ---
 
@@ -19,8 +19,9 @@ Machine-readable configs live in [`config/env/`](../config/env/).
 
 ## 2. How Environment Isolation Works in Code
 
-- [`src/app/Code.gs`](../src/app/Code.gs) reads `ENV_NAME`, `PROFILE_SHEET_ID`, and `PROFILE_FORM_URL` from `PropertiesService.getScriptProperties()`, falling back to `prod` defaults if unset.
-- Non-`prod` environments automatically display a `[DEV]`, `[QA]`, or `[UAT]` badge in the top bar and page title ([`src/app/Index.html`](../src/app/Index.html)).
+- [`src/app/Code.gs`](../src/app/Code.gs) reads `ENV_NAME`, `PROFILE_SHEET_ID`, `PROFILE_FORM_URL`, and `ADMIN_PIN` from `PropertiesService.getScriptProperties()` (with bound-sheet lookup via `EnvConfig.gs` strictly matched by `masterSheetId`). **Unconfigured or unrecognized sheets fail closed (`ENV_NOT_CONFIGURED`, zero implicit `prod` fallback).**
+- Admin endpoints require an explicit `ADMIN_PIN` initialized in `ScriptProperties` (no hardcoded default PIN; returns `ADMIN_PIN_NOT_INITIALIZED` when unset).
+- Non-`prod` environments automatically display a `[DEV]`, `[QA]`, or `[UAT]` badge in the top bar and page title ([`src/app/Index.html`](../src/app/Index.html) & [`src/app/Admin.html`](../src/app/Admin.html)).
 
 ---
 
@@ -35,10 +36,11 @@ Machine-readable configs live in [`config/env/`](../config/env/).
 3. **Push code & set Script Properties per env**:
    - Run `npm run push:dev` (and `push:qa`, `push:uat`).
    - In each Apps Script editor -> **Project Settings -> Script Properties**, set:
-     - `ENV_NAME`: `dev` / `qa` / `uat`
+     - `ENV_NAME`: `dev` / `qa` / `uat` / `prod`
      - `PROFILE_SHEET_ID`: from `config/env/<env>.json`
      - `PROFILE_FORM_URL`: from `config/env/<env>.json`
-   - Or run `configureEnvironment(envName, profileSheetId, profileFormUrl)` once in the Apps Script editor.
+     - `ADMIN_PIN`: strong environment-specific admin passcode (never committed to Git)
+   - Or run private helper `configureEnvironment_(envName, profileSheetId, profileFormUrl, adminPin)` once in the Apps Script editor.
 4. **Create Web App deployments**:
    - In each Apps Script editor -> **Deploy -> New deployment -> Web app** (`Execute as: Me`, `Who has access: Anyone`).
    - Save the resulting `/exec` URL in `config/env/<env>.json` (`webAppUrl`).
@@ -49,12 +51,13 @@ Machine-readable configs live in [`config/env/`](../config/env/).
 ## 4. Daily Workflow
 
 ```bash
-npm test              # Run unit tests
-npm run push:dev      # Push Code.gs + Index.html + appsscript.json to dev
-npm run deploy:dev    # Push + create new deployment in dev
-npm run push:qa       # Promote to qa
-npm run push:uat      # Promote to uat
-npm run push:prod     # Promote to prod
+npm run lint          # Static syntax check on src/**/*.gs
+npm test              # Run local L1–L3 tests
+npm run push:dev      # Push src/app/* + src/profile-master/* to dev
+npm run deploy:dev    # Push + update Web App deployment in dev
+npm run deploy:qa     # Promote to qa
+npm run deploy:uat    # Promote to uat
+npm run deploy:prod   # Promote to prod (requires 'main' branch + explicit authorization)
 ```
 
 ---

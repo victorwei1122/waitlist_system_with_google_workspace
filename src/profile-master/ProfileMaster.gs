@@ -38,6 +38,7 @@ function setupProfileMaster() {
       if (t.getHandlerFunction() === 'onProfileFormSubmit') ScriptApp.deleteTrigger(t);
     });
     ScriptApp.newTrigger('onProfileFormSubmit').forSpreadsheet(ss).onFormSubmit().create();
+    if (typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
   } finally {
     lock.releaseLock();
   }
@@ -51,6 +52,7 @@ function onProfileFormSubmit() {
   if (!lock.tryLock(10000)) return;
   try {
     syncAllFormResponsesToProfilesInternal_(SpreadsheetApp.getActiveSpreadsheet());
+    if (typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
   } finally {
     lock.releaseLock();
   }
@@ -61,6 +63,7 @@ function syncAllFormResponsesToProfiles() {
   if (!lock.tryLock(10000)) return;
   try {
     syncAllFormResponsesToProfilesInternal_(SpreadsheetApp.getActiveSpreadsheet());
+    if (typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
   } finally {
     lock.releaseLock();
   }
@@ -74,6 +77,8 @@ function syncAllFormResponsesToProfilesInternal_(ss) {
 
   const order = [];
   const byEmail = {};
+  const initialByEmail = {};
+  const sourceByEmail = {};
   const auditEvents = [];
 
   const pLast = profilesSheet.getLastRow();
@@ -83,7 +88,7 @@ function syncAllFormResponsesToProfilesInternal_(ss) {
       const em = String(row[1] || '').trim().toLowerCase();
       if (!em) return;
       if (!byEmail[em]) order.push(em);
-      byEmail[em] = [
+      const snapshot = [
         String(row[0] || '') || Utilities.getUuid(),
         em,
         String(row[2] || '').trim(),
@@ -93,6 +98,8 @@ function syncAllFormResponsesToProfilesInternal_(ss) {
         row[6],
         row[7],
       ];
+      byEmail[em] = snapshot.slice();
+      initialByEmail[em] = snapshot.slice();
     });
   }
 
@@ -106,12 +113,15 @@ function syncAllFormResponsesToProfilesInternal_(ss) {
     };
     const cTs = findCol(function (h) { return h.indexOf('timestamp') !== -1; });
     const cEmail = findCol(function (h) { return h.indexOf('email') !== -1; });
-    const cName = findCol(function (h) { return h.indexOf('preferred') !== -1 || h.indexOf('whatsapp') !== -1; });
+    const cName = findCol(function (h) {
+      return (h.indexOf('name') !== -1 || h.indexOf('whatsapp') !== -1) && h.indexOf('position') === -1;
+    });
     const cAge = findCol(function (h) { return h.indexOf('age') !== -1; });
     const cSkill = findCol(function (h) { return h.indexOf('skill') !== -1; });
     const cPos = findCol(function (h) { return h.indexOf('position') !== -1; });
     if (cEmail === -1) return;
 
+    const sheetName = respSheet.getName ? respSheet.getName() : 'Form Responses';
     for (let r = 1; r < rVals.length; r++) {
       const row = rVals[r];
       const em = String(row[cEmail] || '').trim().toLowerCase();
@@ -123,19 +133,32 @@ function syncAllFormResponsesToProfilesInternal_(ss) {
       const pos = cPos !== -1 ? normalizePosEnum_(row[cPos]) : '';
       const ts = cTs !== -1 && row[cTs] ? row[cTs] : new Date();
 
+      sourceByEmail[em] = sheetName;
       if (byEmail[em]) {
         const cur = byEmail[em];
-        const nextRow = [cur[0] || Utilities.getUuid(), em, name || cur[2], age || cur[3], skillSelf || cur[4], cur[5], pos || cur[6], ts];
-        if (String(cur[2]) !== String(nextRow[2]) || String(cur[3]) !== String(nextRow[3]) || String(cur[4]) !== String(nextRow[4]) || String(cur[6]) !== String(nextRow[6])) {
-          auditEvents.push([new Date(), 'PROFILE_UPDATED', nextRow[0], em, nextRow[2], 'Updated from ' + (respSheet.getName ? respSheet.getName() : 'Form Responses')]);
-        }
-        byEmail[em] = nextRow;
+        byEmail[em] = [cur[0] || Utilities.getUuid(), em, name || cur[2], age || cur[3], skillSelf || cur[4], cur[5], pos || cur[6], ts];
       } else {
         const newId = Utilities.getUuid();
         order.push(em);
         byEmail[em] = [newId, em, name, age, skillSelf, '', pos, ts];
-        auditEvents.push([new Date(), 'PROFILE_CREATED', newId, em, name, 'Created from ' + (respSheet.getName ? respSheet.getName() : 'Form Responses')]);
       }
+    }
+  });
+
+  // Diff initial persisted Profiles state against final merged state once per email (avoids phantom historical audit rows)
+  order.forEach(function (em) {
+    const finalRow = byEmail[em];
+    const initRow = initialByEmail[em];
+    const srcName = sourceByEmail[em] || 'Form Responses';
+    if (!initRow) {
+      auditEvents.push([new Date(), 'PROFILE_CREATED', finalRow[0], em, finalRow[2], 'Created from ' + srcName]);
+    } else if (
+      String(initRow[2]) !== String(finalRow[2]) ||
+      String(initRow[3]) !== String(finalRow[3]) ||
+      String(initRow[4]) !== String(finalRow[4]) ||
+      String(initRow[6]) !== String(finalRow[6])
+    ) {
+      auditEvents.push([new Date(), 'PROFILE_UPDATED', finalRow[0], em, finalRow[2], 'Updated from ' + srcName]);
     }
   });
 

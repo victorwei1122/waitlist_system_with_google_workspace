@@ -12,6 +12,14 @@ case "$ENV_NAME" in
     ;;
 esac
 
+if [[ "$ENV_NAME" == "prod" && ( "$ACTION" == "push" || "$ACTION" == "deploy" ) ]]; then
+  CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
+  if [[ "$CURRENT_BRANCH" != "main" ]]; then
+    echo "Error: PROD push/deploy is restricted to the 'main' branch (current: ${CURRENT_BRANCH})." >&2
+    exit 1
+  fi
+fi
+
 CLASP_FILE="config/clasp/${ENV_NAME}.json"
 if [[ ! -f "$CLASP_FILE" ]]; then
   echo "Missing $CLASP_FILE" >&2

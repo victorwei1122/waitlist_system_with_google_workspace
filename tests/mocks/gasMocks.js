@@ -266,6 +266,7 @@ function createGasGlobals({
     getScriptCache: () => ({
       get: (k) => (Object.prototype.hasOwnProperty.call(cacheStore, k) ? cacheStore[k] : null),
       put: (k, v) => { cacheStore[k] = String(v); },
+      remove: (k) => { delete cacheStore[k]; },
     }),
   };
 

@@ -21,8 +21,8 @@ Hard-won technical, testing, and operational lessons from building and auditing 
 ---
 
 ## 3. Live Playwright E2E (`QA`) Gotchas
-- **Nested Apps Script Iframes:** Google Apps Script Web Apps render inside nested `sandboxFrame` -> `userHtmlFrame` iframes; Playwright locators in `tests/e2e/live_qa.spec.js` must target the inner frame.
-- **Mutation Mode & Cleanup:** Read-only E2E runs `J1`–`J3`; full mutation runs (`E2E_RUN_MUTATIONS=1 npm run test:e2e`) run `J1`–`J7` against `QA` only and must disable/clean up temporary test rules (e.g., `E2E_CLOSED`) before exiting.
+- **Nested Apps Script Iframes:** Google Apps Script Web Apps render inside nested `sandboxFrame` -> `userHtmlFrame` iframes; Playwright locators in `tests/e2e/qa_e2e.spec.js` must target the inner frame.
+- **Mutation Mode & Cleanup:** Read-only E2E runs `J1`–`J3`, `J5`; full mutation runs (`E2E_ADMIN_PIN=<qa-pin> E2E_RUN_MUTATIONS=1 npm run test:e2e`) run `J1`–`J8` against `QA` only and must disable/clean up temporary test rules (`E2E_CLOSED`, `E2E_VACANCY`) before exiting.
 - **Local Mocks vs. Live Cloud Evidence:** Local `gasMocks.js` proves deterministic logic only—real `ScriptLock` concurrency (`AT-14`, `AT-36`, `AT-54`) and real Sheets `Range.protect()` (`AT-33`) can only be proven in live `QA` E2E.
 
 ---

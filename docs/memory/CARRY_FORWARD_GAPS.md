@@ -19,6 +19,6 @@
 
 ---
 
-## 2. Optional Coverage & Operational Follow-Ups (Non-Blocking for T1)
+## 2. Optional Coverage & Operational Follow-Ups (Post-V1.6.8 Sign-Off)
 - **Code.gs coverage branches (`T2`):** Consider adding unit tests for `> 6` concurrent batch replacement greedy fallback in `assignLateReplacements` and `CacheService` invalidation paths.
 - **Live `onProfileFormSubmit` trigger OAuth (`Ops`):** One-time owner OAuth consent is required in each `Player Database Master` Apps Script project (`DEV`, `QA`, `UAT`) so Google Form submissions trigger `onProfileFormSubmit` live (`AT-08` / `AT-09` live closure).

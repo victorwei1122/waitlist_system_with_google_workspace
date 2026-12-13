@@ -227,36 +227,87 @@ describe('L1/L2 Audit_Log, Roster Freeze Rule & Finalized Vacancy Claiming (V1.6
 
   it('AT-55: assignLateReplacements optimizes 2-team multi-slot fill (GK priority + skill-spread minimization, 0 existing moved)', () => {
     const teamA = [
-      { playerId: 'A1', name: 'A1', skill: 5, position: 'MIDFIELD' },
-      { playerId: 'A2', name: 'A2', skill: 5, position: 'DEFENSE' },
-      { playerId: 'A3', name: 'A3', skill: 4, position: 'FORWARD_STRIKER' },
+      { playerId: 'A1', name: 'A1', email: 'a1@example.test', skill: 5, position: 'MIDFIELD' },
+      { playerId: 'A2', name: 'A2', email: 'a2@example.test', skill: 5, position: 'DEFENSE' },
+      { playerId: 'A3', name: 'A3', email: 'a3@example.test', skill: 4, position: 'FORWARD_STRIKER' },
+      { playerId: 'A4', name: 'A4-Drop', email: 'a4.drop@example.test', skill: 3, position: 'GOALKEEPER' },
     ];
     const teamB = [
-      { playerId: 'B1', name: 'B1', skill: 3, position: 'GOALKEEPER' },
-      { playerId: 'B2', name: 'B2', skill: 3, position: 'MIDFIELD' },
-      { playerId: 'B3', name: 'B3', skill: 2, position: 'DEFENSE' },
+      { playerId: 'B1', name: 'B1', email: 'b1@example.test', skill: 3, position: 'GOALKEEPER' },
+      { playerId: 'B2', name: 'B2', email: 'b2@example.test', skill: 3, position: 'MIDFIELD' },
+      { playerId: 'B3', name: 'B3', email: 'b3@example.test', skill: 2, position: 'DEFENSE' },
+      { playerId: 'B4', name: 'B4-Drop', email: 'b4.drop@example.test', skill: 4, position: 'FORWARD_STRIKER' },
     ];
     const lockedTeams = [
-      { label: 'Team A', players: teamA },
-      { label: 'Team B', players: teamB },
+      { name: 'Team A', players: teamA },
+      { name: 'Team B', players: teamB },
     ];
-    const vacancies = [
-      { teamIndex: 0, slotIndex: 3, neededGk: true },
-      { teamIndex: 1, slotIndex: 3, neededGk: false },
-    ];
+    const droppedEmails = ['a4.drop@example.test', 'b4.drop@example.test'];
     const replacements = [
-      { playerId: 'R-GK', name: 'RepGK', skill: 2, position: 'GOALKEEPER' },
-      { playerId: 'R-HI', name: 'RepHigh', skill: 5, position: 'FORWARD_STRIKER' },
+      { playerId: 'R-GK', name: 'RepGK', email: 'rgk@example.test', skill: 2, position: 'GOALKEEPER' },
+      { playerId: 'R-HI', name: 'RepHigh', email: 'rhi@example.test', skill: 5, position: 'FORWARD_STRIKER' },
     ];
 
-    const res = app.assignLateReplacements(lockedTeams, vacancies, replacements);
+    const res = app.assignLateReplacements(lockedTeams, droppedEmails, replacements);
+    assert.equal(res.movedExistingPlayers, 0);
     assert.deepEqual(res.teams[0].players.slice(0, 3).map((p) => p.playerId), ['A1', 'A2', 'A3']);
     assert.deepEqual(res.teams[1].players.slice(0, 3).map((p) => p.playerId), ['B1', 'B2', 'B3']);
     assert.equal(res.teams[0].players[3].playerId, 'R-GK');
     assert.equal(res.teams[1].players[3].playerId, 'R-HI');
-    assert.equal(res.teams[0].skillTotal, 16);
-    assert.equal(res.teams[1].skillTotal, 13);
-    assert.equal(Math.abs(res.teams[0].skillTotal - res.teams[1].skillTotal), 3);
+    const sumA = res.teams[0].players.reduce((s, p) => s + p.skill, 0);
+    const sumB = res.teams[1].players.reduce((s, p) => s + p.skill, 0);
+    assert.equal(sumA, 16);
+    assert.equal(sumB, 13);
+    assert.equal(Math.abs(sumA - sumB), 3);
+  });
+
+  it('P0/P1 Hardening: private maintenance RPCs, server-clock public wrappers, THU_SPECIAL skill audit, fail-closed profiles & adminLateCancelReplace audit', () => {
+    env = createTestEnv(app, { profileCount: 26, envName: 'qa' });
+
+    // F-01: configureEnvironment_ never leaks plaintext ADMIN_PIN
+    const curProfileId = global.PropertiesService.getScriptProperties().getProperty('PROFILE_SHEET_ID');
+    const cfgRes = app.configureEnvironment_('qa', curProfileId, 'https://example.test/form', 'synth-test-pin-0000');
+    assert.equal(cfgRes.ok, true);
+    assert.equal(cfgRes.adminPinConfigured, true);
+    assert.equal('ADMIN_PIN' in cfgRes, false);
+
+    // F-04: disabled past THU_SPECIAL must NOT brick adminUpdateSkillAudit on dates after 2026-12-10
+    const tAfterThuSpecial = new Date(app.zonedWallClockToEpochMs(2026, 12, 16, 18, 0, 'America/Toronto')); // Wed 18:00 (SAT_AM OPEN, not frozen)
+    const skillOk = app.adminUpdateSkillAudit('synth-test-pin-0000', 'synth.player1@example.test', 4, tAfterThuSpecial);
+    assert.equal(skillOk.ok, true);
+    assert.equal(skillOk.auditLog.some((ev) => ev.eventType === 'SKILL_AUDIT_UPDATED' && ev.email === 'synth.player1@example.test'), true);
+
+    // F-08 / F-17: adminLateCancelReplace runs end-to-end before freeze and logs LATE_REPLACEMENT_APPLIED
+    const tOpen = new Date(app.zonedWallClockToEpochMs(2026, 12, 3, 18, 0, 'America/Toronto'));
+    const tPhaseB = new Date(app.zonedWallClockToEpochMs(2026, 12, 3, 20, 0, 'America/Toronto'));
+    const tClosedPreFreeze = new Date(app.zonedWallClockToEpochMs(2026, 12, 5, 5, 30, 'America/Toronto'));
+    for (let i = 1; i <= 26; i++) {
+      app.submitRegistration('SAT_AM', `synth.player${i}@example.test`, new Date(tOpen.getTime() + i * 1000));
+    }
+    const repRes = app.adminLateCancelReplace(
+      'synth-test-pin-0000',
+      'SAT_AM',
+      ['synth.player1@example.test'],
+      ['synth.player25@example.test'],
+      tClosedPreFreeze
+    );
+    assert.equal(repRes.ok, true, repRes.error || '');
+    assert.equal(repRes.lateReplaceResult.movedExistingPlayers, 0);
+    assert.equal(repRes.auditLog.some((ev) => ev.eventType === 'LATE_REPLACEMENT_APPLIED'), true);
+
+    // F-02: public wrappers ignore forged client optNow (verify arity = 2)
+    assert.equal(app.submitRegistrationPublic.length, 2);
+    assert.equal(app.cancelRegistrationPublic.length, 2);
+    assert.equal(app.claimVacancyPublic.length, 2);
+
+    // F-06: lookupProfile_ & getProfileDirectory preserve ENV_NOT_CONFIGURED when unconfigured
+    const origProps = global.PropertiesService.getScriptProperties().getProperties();
+    global.PropertiesService.getScriptProperties().setProperties({ PROFILE_SHEET_ID: '' });
+    app.resetProfileCacheForTests_();
+    global.CacheService.getScriptCache().remove('MGSA_PROFILES_V168');
+    assert.equal(app.getProfileDirectory(true).code, 'ENV_NOT_CONFIGURED');
+    assert.equal(app.checkProfile('synth.player1@example.test', 'SAT_AM', tPhaseB).code, 'ENV_NOT_CONFIGURED');
+    global.PropertiesService.getScriptProperties().setProperties(origProps);
   });
 
   it('P1: adminRecordNoShow enforces ScriptLock and surfaces Audit_Log write failures without silent loss', () => {

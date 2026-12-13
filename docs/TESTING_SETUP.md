@@ -8,29 +8,27 @@
 
 ## 2. Test Directory Structure
 - `tests/code.test.js` — Legacy baseline acceptance suite (`4` suites, `8` tests; preserved from V1.6.7 and updated for V1.6.8 `Roster_Freeze_Hours` while preserving `AT-37`/`AT-38`).
-- `tests/unit/` — **L1 Unit** (`3` files: `helpers_and_rules.test.js`, `late_cancellation.test.js`, `smoke.test.js`; `4` suites, `11` tests).
-- `tests/integration/` — **L2 Integration** (`3` files: `admin_console.test.js`, `profile_master_and_backend.test.js`, `smoke.test.js`; `4` suites, `12` tests).
+- `tests/unit/` — **L1 Unit** (`3` files: `helpers_and_rules.test.js`, `late_cancellation.test.js`, `smoke.test.js`; `4` suites, `14` tests).
+- `tests/integration/` — **L2 Integration** (`3` files: `admin_console.test.js`, `profile_master_and_backend.test.js`, `smoke.test.js`; `4` suites, `13` tests).
 - `tests/acceptance/` — **L3 Acceptance** (`3` files: `at_gap_coverage.test.js`, `ui_and_protection.test.js`, `smoke.test.js`; `6` suites, `13` tests).
-- `tests/e2e/qa_e2e.spec.js` — **L4 Live Google QA E2E** (`7` Playwright journeys `J1`–`J7` against the isolated **QA** Web App, Sheets API, and published QA Google Form).
+- `tests/e2e/qa_e2e.spec.js` — **L4 Live Google QA E2E** (`8` Playwright journeys `J1`–`J8` against the isolated **QA** Web App, Sheets API, and published QA Google Form).
 - `tests/mocks/gasMocks.js` — Reusable in-memory mocks for `SpreadsheetApp`, `LockService`, `PropertiesService`, `CacheService`, `ScriptApp`, `Session`, and `Utilities`.
 - `tests/fixtures/syntheticFixtures.js` — Deterministic synthetic player profiles (`@example.test`) and `createTestEnv` / `teardown` helpers.
 
 ## 3. Commands
 ```bash
-# Local L1–L3 deterministic mocked suites (44 unique tests across 18 suites, 10 files)
+# Static syntax lint + Local L1–L3 deterministic mocked suites (48 unique tests across 18 suites, 10 files)
+npm run lint               # Static JS/GAS syntax check on src/app/Code.gs and src/profile-master/ProfileMaster.gs
 npm test                   # Unified runner: legacy + unit + integration + acceptance
 npm run test:legacy        # Legacy baseline (tests/code.test.js — 8 tests)
-npm run test:unit          # L1 unit tests (tests/unit/*.test.js — 11 tests)
-npm run test:integration   # L2 integration tests (tests/integration/*.test.js — 12 tests)
+npm run test:unit          # L1 unit tests (tests/unit/*.test.js — 14 tests)
+npm run test:integration   # L2 integration tests (tests/integration/*.test.js — 13 tests)
 npm run test:acceptance    # L3 acceptance tests (tests/acceptance/*.test.js — 13 tests)
+npm run test:coverage      # Production-only V8 coverage (src/**/*.gs; Index.html & Admin.html excluded)
 
-# Backend .gs V8 coverage (production src/**/*.gs only; Index.html & Admin.html excluded)
-node --test --experimental-test-coverage --test-coverage-exclude="tests/**" \
-  tests/code.test.js tests/unit/*.test.js tests/integration/*.test.js tests/acceptance/*.test.js
-
-# Live Google QA E2E (L4 — Playwright against isolated QA environment only)
-npm run test:e2e                       # Read-only QA journeys (J1–J3, J5)
-E2E_RUN_MUTATIONS=1 npm run test:e2e   # Full QA journeys including concurrent mutations & QA Form (J1–J7)
+# Live Google QA E2E (L4 — Playwright against isolated QA environment only; requires E2E_ADMIN_PIN)
+E2E_ADMIN_PIN=<qa-pin> npm run test:e2e                     # Read-only QA journeys (J1–J3, J5)
+E2E_ADMIN_PIN=<qa-pin> E2E_RUN_MUTATIONS=1 npm run test:e2e # Full QA journeys including J8 vacancy race (J1–J8)
 ```
 
 ## 4. Local Mocked Tests vs. Live Google QA E2E Tests

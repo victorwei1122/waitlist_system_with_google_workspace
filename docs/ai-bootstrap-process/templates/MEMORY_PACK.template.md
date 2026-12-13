@@ -15,8 +15,8 @@ Split these sections into individual files under `docs/memory/` during Gate `G3`
 ## Stage Status Overview
 | Stage | Scope | AI Status | Human Approval | Evidence / Commit |
 | :--- | :--- | :---: | :---: | :--- |
-| G0 / T0 | Discovery & Baseline | `<status>` | `<Pending / Approved>` | `<link or SHA>` |
-| G1 / T1 | Init, Test Infra & CI | `<status>` | `<Pending / Approved>` | `<link or SHA>` |
+| G0 | Discovery & Baseline | `<status>` | `<Pending / Approved>` | `<link or SHA>` |
+| G1 | Init, Test Infra & CI | `<status>` | `<Pending / Approved>` | `<link or SHA>` |
 
 ## Verified Local Baseline
 - **Runtime:** `<language/runtime version>`

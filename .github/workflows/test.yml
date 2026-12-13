@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Local Node.js Suite (L1–L3)
@@ -18,6 +21,9 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: "22"
+
+      - name: Static syntax check
+        run: npm run lint
 
       - name: Run deterministic test suite
         run: npm test

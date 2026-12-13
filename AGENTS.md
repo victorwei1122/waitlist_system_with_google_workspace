@@ -28,7 +28,7 @@ Before making changes, check these files for current state and requirements:
 | `src/app/Index.html` | Player-facing mobile-first Web App (`GET /exec`). Must **never** expose Admin tabs or Admin team-editing controls (`AT-45`). |
 | `src/app/Admin.html` | PIN-gated Admin Console (`GET /exec?page=admin`, `AT-45`/`AT-46`). |
 | `src/profile-master/ProfileMaster.gs` | Google Form -> `Profiles` sync, permanent `Player_ID` UUID management, `Profile_Audit_Log`. |
-| `tests/` | Zero-dependency Node 22 `node --test` suite (`code.test.js`, `unit/`, `integration/`, `acceptance/`) + Playwright live QA E2E (`tests/e2e/live_qa.spec.js`). |
+| `tests/` | Zero-dependency Node 22 `node --test` suite (`code.test.js`, `unit/`, `integration/`, `acceptance/`) + Playwright live QA E2E (`tests/e2e/qa_e2e.spec.js`). |
 | `tests/mocks/gasMocks.js` | In-memory Google Apps Script mocks (`SpreadsheetApp`, `LockService`, `PropertiesService`, `CacheService`). |
 | `tests/fixtures/syntheticFixtures.js` | Synthetic test data generators (`*@example.test`). |
 | `config/env/*.json` | Environment metadata (`dev`, `qa`, `uat`, `prod`). |
@@ -43,7 +43,7 @@ Before making changes, check these files for current state and requirements:
    - All `10` PIN-gated admin endpoints require explicit `ADMIN_PIN` initialization in `ScriptProperties` (no hardcoded default PIN; returns `ADMIN_PIN_NOT_INITIALIZED` when unset, `UNAUTHORIZED` on wrong PIN, `AT-46`).
    - All sheet mutations acquire `ScriptLock`, call `SpreadsheetApp.flush()` **before** `releaseLock()` (`AT-52`), enforce Roster Freeze (`ROSTER_FROZEN`, `AT-53`), never overwrite `Manual_Teams` (`AT-33`/`AT-47`), and surface `Audit_Log` / `Profile_Audit_Log` write failures without silent catches (`AT-56`).
 3. **Synthetic Data Only:** All local and QA test inputs must use synthetic data (`*@example.test`, `QA Synthetic ...`). Never commit real player emails, PII, or secrets.
-4. **Immutable History:** Never alter signed-off T-stage reports or raw execution logs (`docs/testing/reports/T0/`, `T1/`, `T2/`). Corrections must be appended or documented in new stage artifacts.
+4. **Immutable History:** Never alter signed-off T-stage reports or raw execution logs (`docs/testing/reports/T0/`, `T1/`, `T2/`, `T3/`, `T4/`). Corrections must be appended or documented in new stage artifacts.
 5. **Honest Evidence Reporting:**
    - Local mocked tests (`tests/mocks/gasMocks.js`) do **not** prove real Google Apps Script concurrency (`LockService` is a single-threaded mock) or real Sheets `Range.protect()`.
    - Backend V8 coverage (`src/**/*.gs`) excludes `Index.html` and `Admin.html` and must never be combined with mock/fixture coverage.
@@ -55,11 +55,13 @@ Before making changes, check these files for current state and requirements:
 ## 4. Standard Verification Commands
 
 ```bash
+npm run lint              # Static syntax check (src/**/*.gs)
 npm run test:legacy       # Legacy TDD regression suite
 npm run test:unit         # L1 unit tests
 npm run test:integration  # L2 integration tests
 npm run test:acceptance   # L3 acceptance tests
 npm test                  # All local layers (must exit 0)
+npm run test:coverage     # Production-only V8 coverage (src/**/*.gs)
 ```
 
 Production-only V8 coverage (`src/**/*.gs`):
